@@ -72,6 +72,9 @@ let lineFriendshipCheckPromise = null;
 let lineOfficialAccountFriendUrl = "";
 let lineLoginRedirectInProgress = false;
 let orderSubmitInProgress = false;
+let activeOrderSubmission = null;
+let pendingLineFriendOrder = null;
+let lineFriendActionInProgress = false;
 let lineLiffInitialized = false;
 let linePairingToken = "";
 let linePairingPollTimer = null;
@@ -525,6 +528,9 @@ function updateOrderSubmitAvailability() {
   button.disabled =
     !!groupShippingCalculationError ||
     orderSubmitInProgress ||
+    !!activeOrderSubmission ||
+    !!pendingLineFriendOrder ||
+    lineFriendActionInProgress ||
     publicProductCatalogState !== "ready" ||
     !isTwoPieceSelectionComplete() ||
     !shippingBatchesReady;
@@ -593,6 +599,14 @@ function showLineFriendGate(message) {
   if (addFriendLink) {
     addFriendLink.hidden = false;
   }
+  const hint = document.getElementById("lineFriendGateHint");
+  const cancel = document.getElementById("lineFriendCancel");
+  if (hint) {
+    hint.textContent = pendingLineFriendOrder
+      ? "商品與填寫資料已保留，好友確認完成後會接續送出訂單。"
+      : "好友確認完成後，即可繼續訂購。";
+  }
+  if (cancel) cancel.hidden = !pendingLineFriendOrder;
   if (gate) gate.hidden = false;
   document.body.classList.add("line-friend-gate-open");
   updateOrderSubmitAvailability();
@@ -666,40 +680,79 @@ async function checkLineOfficialAccountFriendship(options = {}) {
   }
 }
 
-async function requestLineOfficialAccountFriendship() {
+function cancelPendingLineFriendOrder() {
+  if (!pendingLineFriendOrder) return;
+  pendingLineFriendOrder.cancelled = true;
+  pendingLineFriendOrder = null;
+  saveOrderDraft();
+  hideLineFriendGate();
+  document.getElementById("submitBtn")?.focus();
+}
+
+async function confirmLineOfficialAccountFriendship(openInvitation) {
+  // Adding and rechecking share one lock; neither can submit a second order.
+  if (lineFriendActionInProgress || activeOrderSubmission || orderSubmitInProgress) return;
+  const pendingOrder = pendingLineFriendOrder;
+  let resumeOrder = false;
+  const isCancelled = () => pendingOrder &&
+    (pendingOrder.cancelled || pendingLineFriendOrder !== pendingOrder);
+  lineFriendActionInProgress = true;
+  const buttons = ["lineAddFriendLink", "lineFriendRecheck"]
+    .map((id) => document.getElementById(id)).filter(Boolean);
+  buttons.forEach((button) => { button.disabled = true; });
+  updateOrderSubmitAvailability();
   const message = document.getElementById("lineFriendGateMessage");
-  const button = document.getElementById("lineAddFriendLink");
-  if (button) button.disabled = true;
-  if (message) message.textContent = "正在開啟 LINE 好友邀請…";
+  if (message) message.textContent = openInvitation
+    ? "正在開啟 LINE 好友確認視窗…"
+    : "正在確認官方 LINE 好友狀態…";
 
   try {
+    if (pendingOrder) saveOrderDraft();
     await initializeLineIdentity();
-    if (lineLoginRedirectInProgress) return;
-    if (typeof liff.requestFriendship !== "function") {
-      throw new Error("LINE_REQUEST_FRIENDSHIP_UNAVAILABLE");
+    if (lineLoginRedirectInProgress || isCancelled()) return;
+    if (openInvitation) {
+      if (typeof liff.requestFriendship !== "function") {
+        throw new Error("LINE_REQUEST_FRIENDSHIP_UNAVAILABLE");
+      }
+      await liff.requestFriendship();
+      if (isCancelled()) return;
     }
-    await liff.requestFriendship();
-    const isFriend = await checkLineOfficialAccountFriendship({
-      showGate: false,
-    });
+    // The native window closing does not prove the account is a friend.
+    const isFriend = await checkLineOfficialAccountFriendship({ showGate: false });
+    if (isCancelled()) return;
     if (!isFriend) {
-      showLineFriendGate("尚未完成加入，請再按一次「加入官方 LINE」。");
+      showLineFriendGate(lineFriendshipState === "error"
+        ? "目前無法確認好友狀態，訂單尚未送出。請稍後按「重新確認好友狀態」。"
+        : "尚未確認為官方 LINE 好友，訂單尚未送出。請按「確認加入官方 LINE」完成確認。");
       return;
     }
     const pairingToken = getPairingTokenFromUrl();
     if (pairingToken) {
       await completeLinePairingFromPhone(pairingToken);
+    } else if (pendingOrder) {
+      // Consume only this page's explicit submit intent, before any async work.
+      pendingLineFriendOrder = null;
+      hideLineFriendGate();
+      resumeOrder = true;
     } else {
       hideLineFriendGate();
     }
   } catch (error) {
-    console.error("LINE 原頁加入好友失敗:", error);
-    showLineFriendGate(
-      "無法在目前視窗開啟好友邀請，請改用 LINE 內的訂購連結重新進入。",
+    console.error("LINE 好友確認失敗:", error);
+    if (!isCancelled()) showLineFriendGate(
+      "好友確認未完成，訂單尚未送出。請重試；若此視窗不支援，請用 LINE 內的訂購連結開啟，原表單可先返回修改。",
     );
   } finally {
-    if (button) button.disabled = false;
+    lineFriendActionInProgress = false;
+    buttons.forEach((button) => { button.disabled = false; });
+    updateOrderSubmitAvailability();
   }
+  // Order errors belong to checkout, not to the LINE invitation error handler.
+  if (resumeOrder) await runOrderSubmission();
+}
+
+async function requestLineOfficialAccountFriendship() {
+  return confirmLineOfficialAccountFriendship(true);
 }
 
 function getPairingTokenFromUrl() {
@@ -970,27 +1023,7 @@ async function initializeLineExperience() {
 }
 
 async function recheckLineOfficialAccountFriendship() {
-  const status = document.getElementById("lineFriendGateMessage");
-  const button = document.getElementById("lineFriendRecheck");
-  if (status) status.textContent = "正在確認是否已加入官方 LINE…";
-  if (button) button.disabled = true;
-  try {
-    await initializeLineIdentity();
-    if (lineLoginRedirectInProgress) return;
-    const isFriend = await checkLineOfficialAccountFriendship({ showGate: true });
-    const pairingToken = getPairingTokenFromUrl();
-    if (isFriend && pairingToken) {
-      await completeLinePairingFromPhone(pairingToken);
-    }
-  } catch (error) {
-    console.error("重新確認 LINE 好友狀態失敗:", error);
-    lineFriendshipState = "error";
-    showLineFriendGate(
-      "目前無法確認官方 LINE 好友狀態，請重新開啟訂購連結後再試。",
-    );
-  } finally {
-    if (button) button.disabled = false;
-  }
+  return confirmLineOfficialAccountFriendship(false);
 }
 
 function setCustomerNavActive(view) {
@@ -1330,6 +1363,9 @@ async function initializeOrderPage() {
   document
     .getElementById("lineAddFriendLink")
     ?.addEventListener("click", requestLineOfficialAccountFriendship);
+  document
+    .getElementById("lineFriendCancel")
+    ?.addEventListener("click", cancelPendingLineFriendOrder);
   document
     .getElementById("linePairingCompleteClose")
     ?.addEventListener("click", closeLinePairingSuccessPage);
@@ -2490,6 +2526,32 @@ function restoreOrderDraftShippingBatch() {
 // 送出訂單給 GAS 後端
 async function submitOrder(e) {
   if (e) e.preventDefault();
+  if (pendingLineFriendOrder || lineFriendActionInProgress) return;
+  return runOrderSubmission();
+}
+
+async function runOrderSubmission() {
+  if (activeOrderSubmission || orderSubmitInProgress) return;
+  const form = document.getElementById("orderForm");
+  if (form && !form.reportValidity()) return;
+  if (publicProductCatalogState !== "ready") {
+    alert("商品資料尚未載入完成，請稍後再試。");
+    return;
+  }
+  const attempt = { cancelled: false };
+  activeOrderSubmission = attempt;
+  updateOrderSubmitAvailability();
+  try {
+    // Flush the debounced draft before opening LINE or a login redirect.
+    saveOrderDraft();
+    await performOrderSubmission(attempt);
+  } finally {
+    if (activeOrderSubmission === attempt) activeOrderSubmission = null;
+    updateOrderSubmitAvailability();
+  }
+}
+
+async function performOrderSubmission(attempt) {
   calculate();
   if(groupShippingCalculationError){alert(groupShippingMessage(groupShippingCalculationError));return;}
   recordOrderFunnelEvent("submit_clicked");
@@ -2508,14 +2570,19 @@ async function submitOrder(e) {
       });
       return;
     }
-  } else if (
-    lineFriendshipState !== "friend" &&
-    !(await checkLineOfficialAccountFriendship({ showGate: true }))
-  ) {
-    recordOrderFunnelEvent("validation_blocked", {
-      detail: "line_friendship_required",
-    });
-    return;
+  } else if (lineFriendshipState !== "friend") {
+    const isFriend = await checkLineOfficialAccountFriendship({ showGate: false });
+    if (attempt.cancelled) return;
+    if (!isFriend) {
+      pendingLineFriendOrder = attempt;
+      recordOrderFunnelEvent("validation_blocked", {
+        detail: "line_friendship_required",
+      });
+      showLineFriendGate(lineFriendshipState === "error"
+        ? "目前無法確認好友狀態，訂單尚未送出。請按「重新確認好友狀態」。"
+        : `為了接收訂單與出貨通知，請確認加入${ORDER_SYSTEM_CONFIG.brandName}官方 LINE。`);
+      return;
+    }
   }
 
   let lineIdToken =
@@ -2697,11 +2764,11 @@ async function submitOrder(e) {
     document.querySelector(".submit-btn");
   const originalBtnText = btn ? btn.innerText : "送出訂單";
 
+  orderSubmitInProgress = true;
   if (btn) {
     btn.innerText = "正在送出訂單...";
-    orderSubmitInProgress = true;
-    updateOrderSubmitAvailability();
   }
+  updateOrderSubmitAvailability();
 
   try {
     const myGasUrl = GAS_ORDERS_API_URL;
@@ -2853,21 +2920,16 @@ async function submitOrder(e) {
       PRODUCT_CATALOG_NOT_FOUND:
         "商品資料暫時無法讀取，請稍後再試，或聯絡小幫手確認後台設定。",
     };
-    if (btn) {
-      btn.innerText = originalBtnText;
-      orderSubmitInProgress = false;
-      updateOrderSubmitAvailability();
-    }
+    if (btn) btn.innerText = originalBtnText;
+    orderSubmitInProgress = false;
+    updateOrderSubmitAvailability();
 
     if (message === "LINE_OFFICIAL_ACCOUNT_FRIEND_REQUIRED") {
       lineFriendshipState = "not_friend";
-      try {
-        await fetchLineOfficialAccountFriendUrl();
-      } catch (friendUrlError) {
-        console.error("取得官方 LINE 加好友網址失敗:", friendUrlError);
-      }
+      pendingLineFriendOrder = attempt;
+      saveOrderDraft();
       showLineFriendGate(
-        `為了確保訂購小卡能送達，請先加入${ORDER_SYSTEM_CONFIG.brandName}官方 LINE。`,
+        `訂單尚未送出，請確認加入${ORDER_SYSTEM_CONFIG.brandName}官方 LINE，以接收訂單與出貨通知。`,
       );
       return;
     }
@@ -2882,6 +2944,8 @@ async function submitOrder(e) {
 
 // 重設下一單的表單內容
 function resetFormForNext() {
+  if (activeOrderSubmission || lineFriendActionInProgress) return;
+  cancelPendingLineFriendOrder();
   clearPublicOrderRequestKey();
   clearOrderDraft();
   const orderForm = document.getElementById("orderForm");

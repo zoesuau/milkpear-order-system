@@ -33,8 +33,8 @@
     >
       <div class="line-friend-gate-card">
         <div class="line-friend-gate-brand">商店</div>
-        <h2 id="lineFriendGateTitle">請先加入官方 LINE</h2>
-        <p id="lineFriendGateMessage">
+        <h2 id="lineFriendGateTitle">確認加入官方 LINE</h2>
+        <p id="lineFriendGateMessage" aria-live="polite">
           為了接收訂單成立與匯款資訊，請先加入官方 LINE。
         </p>
         <button
@@ -42,9 +42,12 @@
           class="line-add-friend-link"
           type="button"
           hidden
-        >加入官方 LINE</button>
+        >確認加入官方 LINE</button>
         <button id="lineFriendRecheck" class="line-friend-recheck" type="button">
-          我已加入，重新確認
+          重新確認好友狀態
+        </button>
+        <button id="lineFriendCancel" class="line-friend-recheck" type="button" hidden>
+          先返回修改訂單
         </button>
         <button
           id="linePairingCompleteClose"
@@ -52,7 +55,7 @@
           type="button"
           hidden
         >完成，關閉此頁</button>
-        <small id="lineFriendGateHint">已是好友的客戶，確認後會直接進入訂購頁。</small>
+        <small id="lineFriendGateHint">好友確認完成後，即可繼續訂購。</small>
       </div>
     </div>
     <div class="container">
@@ -402,6 +405,6 @@
       </div>
     </div>
     <script src="./customer-config.js?v=20260812-config-1"></script>
-    <script src="./app.js?v=20261012-product-group-settings-v1"></script>
+    <script src="./app.js?v=20261022-friend-checkout-v1"></script>
   </body>
 </html>

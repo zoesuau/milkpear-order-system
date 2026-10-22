@@ -22,5 +22,5 @@ assert.deepEqual(
 );
 
 const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-assert.match(html, /app\.js\?v=20260920-product-shipping-rules-1/);
+assert.match(html, /src="\.\/app\.js\?v=\d{8}-[A-Za-z0-9-]+"/, "the app script must keep a versioned cache key");
 console.log("public zero-stock product visibility: PASS");
