@@ -133,6 +133,8 @@ test('new friend: retain the entire order and submit once after native confirmat
   const f = await fixture(t), before = await f.snapshot();
   await f.openGate();
   assert.equal(f.orders.length, 0);
+  assert.equal(await f.page.locator('#lineFriendRecheck').isVisible(), false);
+  assert.equal(await f.page.locator('#lineFriendCancel').isVisible(), true);
   await f.invite();
   await f.complete(true);
   assert.equal(f.orders.length, 1, 'friend confirmation must resume the original submission');
@@ -150,6 +152,7 @@ test('still blocked or invitation cancelled: preserve draft, do not submit; unbl
   await f.openGate(); await f.invite(); await f.complete(false);
   assert.equal(f.orders.length, 0);
   assert.equal(await f.page.locator('#lineFriendGate').isVisible(), true);
+  assert.equal(await f.page.locator('#lineFriendRecheck').isVisible(), false);
   assert.deepEqual(await f.snapshot(), before);
   await f.invite(); await f.complete(true);
   assert.equal(f.orders.length, 1);
@@ -193,11 +196,13 @@ test('existing friend: two simultaneous submit calls through a delayed friendshi
 test('friendship lookup failure never sends; explicit successful recheck resumes once', async t => {
   const f = await fixture(t);
   await f.openGate();
+  await f.invite();
   f.api.friendError = true;
   await f.page.evaluate(() => { window.fixture.checkError = true; });
-  await f.page.locator('#lineFriendRecheck').click(); await f.settle();
+  await f.complete(true);
   assert.equal(f.orders.length, 0);
   assert.match(await f.page.locator('#lineFriendGateMessage').innerText(), /無法確認/);
+  assert.equal(await f.page.locator('#lineFriendRecheck').isVisible(), true);
   await f.page.evaluate(() => { window.fixture.checkError = false; window.fixture.friend = true; });
   await f.page.locator('#lineFriendRecheck').click(); await f.settle();
   assert.equal(f.orders.length, 1);
@@ -209,6 +214,7 @@ test('unsupported/native invitation error keeps the order and permits a manual r
   await f.page.evaluate(() => window.fixture.rejectInvitation()); await f.settle();
   assert.equal(f.orders.length, 0);
   assert.deepEqual(await f.snapshot(), before);
+  assert.equal(await f.page.locator('#lineFriendRecheck').isVisible(), true);
   await f.page.evaluate(() => { window.fixture.friend = true; });
   await f.page.locator('#lineFriendRecheck').click(); await f.settle();
   assert.equal(f.orders.length, 1);
@@ -218,8 +224,9 @@ test('backend friendship rejection reopens confirmation; explicit recovery reuse
   const f = await fixture(t, { friend: true, orderError: 'LINE_OFFICIAL_ACCOUNT_FRIEND_REQUIRED' });
   await f.openGate();
   assert.equal(f.orders.length, 1);
+  assert.equal(await f.page.locator('#lineFriendRecheck').isVisible(), false);
   f.api.orderError = '';
-  await f.page.locator('#lineFriendRecheck').click(); await f.settle();
+  await f.invite(); await f.complete(true);
   assert.equal(f.orders.length, 2);
   assert.equal(f.orders[0].requestKey, f.orders[1].requestKey);
 });
@@ -260,11 +267,13 @@ test('reload restores draft but never persists an automatic-send intent', async 
 test('phone pairing completes only the computer link, never creates an order', async t => {
   const f = await fixture(t, { pairing: true });
   await f.page.locator('#lineFriendGate').waitFor({ state: 'visible' });
+  assert.equal(await f.page.locator('#lineFriendRecheck').isVisible(), false);
   await f.invite(); await f.complete(true);
   assert.equal(f.orders.length, 0);
   assert.equal(f.calls.filter(call => call === 'completeLinePairing').length, 1);
   assert.equal(await f.page.locator('#lineFriendCancel').isVisible(), false);
   assert.equal(await f.page.locator('#linePairingCompleteClose').isVisible(), true);
+  assert.equal(await f.page.locator('#lineFriendRecheck').isVisible(), false);
 });
 
 test('mobile gate fits narrow and normal phone screens; capture review screenshots', async t => {

@@ -591,10 +591,12 @@ async function checkLineOfficialAccountFriendshipThroughBackend() {
   return payload.friend === true;
 }
 
-function showLineFriendGate(message) {
+function showLineFriendGate(message, options = {}) {
   const gate = document.getElementById("lineFriendGate");
   const messageElement = document.getElementById("lineFriendGateMessage");
   const addFriendLink = document.getElementById("lineAddFriendLink");
+  const recheckButton = document.getElementById("lineFriendRecheck");
+  if (recheckButton) recheckButton.hidden = options.allowRecheck !== true;
   if (messageElement && message) messageElement.textContent = message;
   if (addFriendLink) {
     addFriendLink.hidden = false;
@@ -662,7 +664,8 @@ async function checkLineOfficialAccountFriendship(options = {}) {
       lineFriendshipState = "error";
       if (showGate) {
         showLineFriendGate(
-          "目前無法確認官方 LINE 好友狀態，請重新整理頁面後再試。",
+          "目前無法確認官方 LINE 好友狀態，請稍後按「重新確認好友狀態」。",
+          { allowRecheck: true },
         );
       }
       return false;
@@ -723,7 +726,8 @@ async function confirmLineOfficialAccountFriendship(openInvitation) {
     if (!isFriend) {
       showLineFriendGate(lineFriendshipState === "error"
         ? "目前無法確認好友狀態，訂單尚未送出。請稍後按「重新確認好友狀態」。"
-        : "尚未確認為官方 LINE 好友，訂單尚未送出。請按「確認加入官方 LINE」完成確認。");
+        : "尚未確認為官方 LINE 好友，訂單尚未送出。請按「確認加入官方 LINE」完成確認。",
+        { allowRecheck: lineFriendshipState === "error" });
       return;
     }
     const pairingToken = getPairingTokenFromUrl();
@@ -741,6 +745,7 @@ async function confirmLineOfficialAccountFriendship(openInvitation) {
     console.error("LINE 好友確認失敗:", error);
     if (!isCancelled()) showLineFriendGate(
       "好友確認未完成，訂單尚未送出。請重試；若此視窗不支援，請用 LINE 內的訂購連結開啟，原表單可先返回修改。",
+      { allowRecheck: true },
     );
   } finally {
     lineFriendActionInProgress = false;
@@ -1017,7 +1022,10 @@ async function initializeLineExperience() {
     await completeLinePairingFromPhone(pairingToken);
   } else {
     showLineFriendGate(
-      "只要在這一頁加入官方 LINE，就能立即完成電腦綁定，不會跳到官方帳號首頁。",
+      lineFriendshipState === "error"
+        ? "目前無法確認官方 LINE 好友狀態，請稍後按「重新確認好友狀態」。"
+        : "只要在這一頁加入官方 LINE，就能立即完成電腦綁定，不會跳到官方帳號首頁。",
+      { allowRecheck: lineFriendshipState === "error" },
     );
   }
 }
@@ -2580,7 +2588,8 @@ async function performOrderSubmission(attempt) {
       });
       showLineFriendGate(lineFriendshipState === "error"
         ? "目前無法確認好友狀態，訂單尚未送出。請按「重新確認好友狀態」。"
-        : `為了接收訂單與出貨通知，請確認加入${ORDER_SYSTEM_CONFIG.brandName}官方 LINE。`);
+        : `為了接收訂單與出貨通知，請確認加入${ORDER_SYSTEM_CONFIG.brandName}官方 LINE。`,
+        { allowRecheck: lineFriendshipState === "error" });
       return;
     }
   }
