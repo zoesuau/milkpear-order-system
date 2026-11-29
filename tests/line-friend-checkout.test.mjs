@@ -73,9 +73,13 @@ async function fixture(t, options = {}) {
         if (action === 'readPublicProductCatalog') return json({ ok: true, action, products: [
           { id: 'p1', code: 'T1', variety: '測試鮮果', category: '一般禮盒', grade: 'A', weight: '1斤', count: '6顆', price: 1200, active: true, stock: 20, sortOrder: 1, shippingRule: 'standard_3' },
         ] });
-        if (action === 'readShippingBatches') return json({ ok: true, action, batches: [
-          { batchId: 'batch-test', displayLabel: '測試出貨批次', shippingStartDate: '2026-11-01', shippingEndDate: '2026-11-02', sortOrder: 1 },
-        ] });
+        if (action === 'readShippingBatches') {
+          if (api.shipping === 'empty') return json({ ok: true, action, batches: [], count: 0 });
+          if (api.shipping === 'error') return json({ ok: false, action, error: 'SHIPPING_BATCHES_READ_FAILED' });
+          return json({ ok: true, action, batches: [
+            { batchId: 'batch-test', displayLabel: '測試出貨批次', shippingStartDate: '2026-11-01', shippingEndDate: '2026-11-02', sortOrder: 1 },
+          ] });
+        }
         if (action === 'logOrderFunnelEvent') return json({ ok: true });
         if (action === 'checkLineOfficialAccountFriendship') return json({ ok: !api.friendError, action, friend: api.friend });
         if (action === 'completeLinePairing') return json({ ok: true, action, displayName: '測試客人' });
@@ -93,7 +97,8 @@ async function fixture(t, options = {}) {
     return route.abort();
   });
   await page.goto('https://checkout.test.invalid/' + (options.pairing ? '?pair=fixture-pair' : ''));
-  await page.waitForFunction(() => shippingBatchesReady && publicProductCatalogState === 'ready');
+  await page.waitForFunction(() => publicProductCatalogState === 'ready');
+  if (!options.shipping) await page.waitForFunction(() => shippingBatchesReady);
   if (!options.pairing) {
     await page.locator('#customerName').fill('測試收件人');
     await page.locator('#customerPhone').fill('0912345678');
@@ -102,7 +107,7 @@ async function fixture(t, options = {}) {
     await page.locator('.county').selectOption('臺中市');
     await page.locator('.district').selectOption('西區');
     await page.locator('#address_detail').fill('測試路1號');
-    await page.locator('#requestedShippingBatchId').selectOption('batch-test');
+    if (!options.shipping) await page.locator('#requestedShippingBatchId').selectOption('batch-test');
     await page.locator('#note').fill('測試備註');
     await page.evaluate(() => { syncAndCalculate('p1', 2); });
   }
@@ -128,6 +133,32 @@ async function fixture(t, options = {}) {
   const snapshot = () => page.evaluate(() => ({ ...buildOrderDraft(), savedAt: 0 }));
   return { page, orders, calls, alerts, api, openGate, invite, complete, settle, snapshot };
 }
+
+test('no open shipping batches explains the closure and prevents checkout', async t => {
+  const { page, orders } = await fixture(t, { shipping: 'empty' });
+  await page.getByText('目前暫無開放訂購批次。', { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.locator('#requestedShippingBatchId').isDisabled(), true);
+  assert.equal(await page.locator('#submitBtn').isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: '重新讀取批次' }).isVisible(), false);
+  assert.equal(orders.length, 0);
+});
+
+test('shipping read error can be retried in place without losing checkout fields', async t => {
+  const { page, api, orders, calls, snapshot } = await fixture(t, { shipping: 'error' });
+  const retry = page.getByRole('button', { name: '重新讀取批次' });
+  await retry.waitFor({ timeout: 5000 });
+  const draft = await snapshot();
+  assert.equal(await page.locator('#submitBtn').isDisabled(), true);
+  api.shipping = 'available';
+  await retry.click();
+  await page.locator('#requestedShippingBatchId').getByRole('option', { name: '測試出貨批次' }).waitFor({ state: 'attached' });
+  assert.deepEqual(await snapshot(), draft);
+  assert.equal(await retry.isVisible(), false);
+  assert.equal(await page.locator('#submitBtn').isEnabled(), true);
+  await page.locator('#requestedShippingBatchId').selectOption('batch-test');
+  assert.equal(calls.filter(action => action === 'readShippingBatches').length, 2);
+  assert.equal(orders.length, 0);
+});
 
 test('new friend: retain the entire order and submit once after native confirmation', async t => {
   const f = await fixture(t), before = await f.snapshot();

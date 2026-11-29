@@ -1419,6 +1419,9 @@ async function initializeOrderPage() {
   restoreOrderDraftFields();
 
   // 3. 讀取可選的希望寄出批次
+  document
+    .getElementById("shippingBatchRetry")
+    ?.addEventListener("click", fetchShippingBatches);
   fetchShippingBatches();
 
   const addressDetailInput = document.getElementById("address_detail");
@@ -2096,16 +2099,16 @@ function calculateShippingFeeByAddress(shippingUnits, address) {
 async function fetchShippingBatches() {
   const select = document.getElementById("requestedShippingBatchId");
   const status = document.getElementById("shippingBatchStatus");
-  const submitButton =
-    document.getElementById("submitBtn") ||
-    document.querySelector(".submit-btn");
+  const retry = document.getElementById("shippingBatchRetry");
+  if (!select || !status) return;
 
   shippingBatchesReady = false;
-  if (select) {
-    select.disabled = true;
-    select.innerHTML = '<option value="">批次讀取中...</option>';
-  }
-  if (submitButton) submitButton.disabled = true;
+  select.disabled = true;
+  select.innerHTML = '<option value="">批次讀取中...</option>';
+  status.textContent = "正在讀取可選批次...";
+  status.style.color = "";
+  if (retry) retry.hidden = true;
+  updateOrderSubmitAvailability();
 
   try {
     const requestUrl = new URL(GAS_ORDERS_API_URL);
@@ -2120,10 +2123,16 @@ async function fetchShippingBatches() {
       !response.ok ||
       payload?.ok !== true ||
       payload?.action !== "readShippingBatches" ||
-      !Array.isArray(payload.batches) ||
-      payload.batches.length === 0
+      !Array.isArray(payload.batches)
     ) {
       throw new Error("SHIPPING_BATCHES_UNAVAILABLE");
+    }
+
+    if (payload.batches.length === 0) {
+      select.innerHTML = '<option value="">暫無可選批次</option>';
+      status.textContent = "目前暫無開放訂購批次。";
+      recordOrderFunnelEvent("shipping_ready", { detail: "0" });
+      return;
     }
 
     const batches = payload.batches.map((batch) => {
@@ -2156,30 +2165,27 @@ async function fetchShippingBatches() {
       select.appendChild(option);
     });
 
-    select.disabled = false;
-    shippingBatchesReady = true;
     restoreOrderDraftShippingBatch();
     recordOrderFunnelEvent("shipping_ready", {
       detail: String(batches.length),
     });
+    select.disabled = false;
+    shippingBatchesReady = true;
     updateOrderSubmitAvailability();
-    if (status) {
-      status.textContent = "請選擇一個希望寄出批次。";
-      status.style.color = "";
-    }
+    status.textContent = "請選擇一個希望寄出批次。";
   } catch (error) {
     recordOrderFunnelEvent("shipping_error", {
       errorCode: error?.message || "SHIPPING_BATCHES_UNAVAILABLE",
     });
-    if (select) {
-      select.disabled = true;
-      select.innerHTML = '<option value="">批次讀取失敗</option>';
-    }
-    if (submitButton) submitButton.disabled = true;
-    if (status) {
-      status.textContent = "目前無法讀取寄出批次，請稍後重新整理頁面。";
-      status.style.color = "var(--accent-color)";
-    }
+    shippingBatchesReady = false;
+    select.disabled = true;
+    select.innerHTML = '<option value="">批次讀取失敗</option>';
+    status.textContent = retry
+      ? "目前無法讀取寄出批次，請重試。"
+      : "目前無法讀取寄出批次，請稍後重新整理頁面。";
+    status.style.color = "var(--accent-color)";
+    if (retry) retry.hidden = false;
+    updateOrderSubmitAvailability();
   }
 }
 

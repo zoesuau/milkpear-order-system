@@ -1121,6 +1121,18 @@ input[type="number"] {
   border-color: #e6e1d4;
 }
 
+.shipping-batch-retry {
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 6px 14px;
+  border: 1px solid var(--primary-color);
+  border-radius: 12px;
+  background-color: #fff;
+  color: var(--primary-color);
+  font: inherit;
+  cursor: pointer;
+}
+
 .address-selector {
   display: grid;
   grid-template-columns: 1fr 1fr;
