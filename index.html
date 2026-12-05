@@ -114,6 +114,8 @@
 
         <!-- 說明區塊 -->
         <div class="info-section">
+          <div id="seasonal-shipping-notice" hidden></div>
+          <div id="legacy-shipping-notice">
           <h3>運費說明</h3>
           <p>與黑貓宅急便合作常溫運送，同一地址收費方式如下：</p>
           <ul style="padding-left: 20px; margin: 6px 0">
@@ -133,10 +135,11 @@
             的倍數；預設每 2 盒折算 1 個運費箱數。例：1 盒一般禮盒＋2
             盒兩顆裝，共算 2 個運費箱數，運費 250 元。
           </p>
-          <p style="font-size: 0.95em; margin-top: 8px">
+          <p id="legacy-mikan-shipping-note" style="font-size: 0.95em; margin-top: 8px">
             日本蜜柑五斤裝預設每 6 盒免運、十斤裝預設每 3 盒免運；皆可單盒購買，
             依商品標示的運費規則計算，未滿一組的部分另計運費。離島沿用離島運費。
           </p>
+          </div>
         </div>
 
         <div class="customer-form">
@@ -409,6 +412,7 @@
       </div>
     </div>
     <script src="./customer-config.js?v=20260812-config-1"></script>
-    <script src="./app.js?v=20261129-shipping-batch-state-v1"></script>
+    <script src="./seasonal-shipping.js"></script>
+    <script src="./app.js?v=20261205-seasonal-shipping"></script>
   </body>
 </html>

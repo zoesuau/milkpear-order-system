@@ -1503,6 +1503,8 @@ async function fetchPublicProductCatalog() {
       errorCode: error?.message || "PRODUCT_CATALOG_UNAVAILABLE",
     });
     PUBLIC_PRODUCT_CATALOG = [];
+    activeSeasonalShippingRates = null;
+    renderSeasonalShippingNotice();
     publicProductCatalogState = "error";
     return false;
   } finally {
@@ -1519,7 +1521,44 @@ async function retryPublicProductCatalog() {
   renderPublicProductCatalog();
 }
 
+let activeSeasonalShippingRates = null;
+
+function renderSeasonalShippingNotice() {
+  const panel = document.getElementById("seasonal-shipping-notice");
+  const legacy = document.getElementById("legacy-shipping-notice");
+  if (!panel || !legacy) return;
+  const listed = PUBLIC_PRODUCT_CATALOG.filter(product => product.active);
+  const profile = getSeasonalShippingProfile(listed[0]?.variety);
+  const rates = activeSeasonalShippingRates?.[profile];
+  const show = !!rates && listed.every(product =>
+    getSeasonalShippingProfile(product.variety) === profile &&
+    ["standard_3", "half_6"].includes(product.shippingRule));
+  panel.hidden = !show;
+  legacy.hidden = show;
+  const legacyMikan = document.getElementById("legacy-mikan-shipping-note");
+  if (legacyMikan && activeSeasonalShippingRates) {
+    legacyMikan.hidden = !listed.some(product => product.variety === "日本蜜柑");
+  }
+  if (!show) return;
+
+  const isMikan = profile === "mikan";
+  const names = isMikan ? ["五斤等量 1～2 盒", "五斤等量 3～4 盒", "五斤等量 5 盒", "滿一箱（五斤等量 6 盒）"]
+    : ["1 個運費箱數", "2 個運費箱數", "滿一箱（3 個運費箱數）"];
+  const money = amount => amount === 0 ? "免運" : `$${amount.toLocaleString("zh-TW")}`;
+  const priceLines = rates.main.map((fee, index) =>
+    `<li>${names[index]}：本島 ${money(fee)}，離島 ${money(rates.island[index])}</li>`).join("");
+  const units = isMikan
+    ? "五斤、十斤可混搭。十斤 1 盒等同五斤 2 盒。"
+    : "一般禮盒每盒為 1 個運費箱數，採半箱規則的商品每盒為 0.5 個。";
+  panel.innerHTML = `<h3>${isMikan ? "日本蜜柑" : "牛奶梨"}運費說明</h3>
+    <p>黑貓宅急便常溫配送，同一地址合併計算。</p>
+    <ul style="padding-left:20px;margin:6px 0">${priceLines}</ul>
+    <p>${units}每滿一箱套用滿箱費率，剩餘盒數另計。貨到付款每筆加 $30。</p>`;
+}
+
 function applyPublicSiteSettings(siteSettings) {
+  activeSeasonalShippingRates = siteSettings?.seasonalShippingRates || null;
+  renderSeasonalShippingNotice();
   const bannerUrl = String(siteSettings?.bannerImageUrl ?? "").trim();
   const bannerImg = document.querySelector(".product-banner img");
   if (bannerImg && bannerUrl) {
@@ -2242,13 +2281,13 @@ function calculate() {
     const price = parseInt(input.getAttribute("data-price")) || 0;
     totalBoxes += qty;
     const rule = input.getAttribute("data-shipping-rule") || getPublicProductShippingRule({category:input.getAttribute("data-category")});
-    shippingItems.push({qty,shippingRule:rule});
+    shippingItems.push({qty,shippingRule:rule,variety:input.getAttribute("data-variety")});
     shippingBoxes += qty * (rule === "half_6" ? 0.5 : 1);
     subTotal += qty * price;
   });
 
   let shippingFee;
-  try { const address=getCurrentShippingAddress();shippingFee=calculateGroupShipping(shippingItems,isOffshoreShippingAddress(address),units=>calculateShippingFeeByAddress(units,address));groupShippingCalculationError=''; }
+  try { const address=getCurrentShippingAddress();shippingFee=calculateSeasonalShipping(shippingItems,isOffshoreShippingAddress(address),units=>calculateShippingFeeByAddress(units,address),activeSeasonalShippingRates);groupShippingCalculationError=''; }
   catch(error){groupShippingCalculationError=error.message;}
   let shippingHint=document.getElementById('groupShippingError');
   if(!shippingHint){shippingHint=document.createElement('p');shippingHint.id='groupShippingError';shippingHint.setAttribute('role','alert');document.getElementById('shippingFee')?.parentElement?.append(shippingHint);}
