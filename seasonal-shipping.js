@@ -30,17 +30,22 @@ function getSeasonalShippingProfile(variety) {
   return "";
 }
 
+function shippingRuleUnits(rule) {
+  if (rule === "full_1") return 3;
+  return rule === "half_6" ? 0.5 : 1;
+}
+
 function calculateSeasonalShipping(items, offshore, legacyCalculate, rates) {
   const selected = items.filter(item => item.qty > 0);
   const profile = getSeasonalShippingProfile(selected[0]?.variety);
   if (!rates || !profile || selected.some(item =>
     getSeasonalShippingProfile(item.variety) !== profile ||
-    !["standard_3", "half_6"].includes(item.shippingRule))) {
+    !["standard_3", "half_6", "full_1"].includes(item.shippingRule))) {
     return calculateGroupShipping(items, offshore, legacyCalculate);
   }
 
   const units = selected.reduce((sum, item) =>
-    sum + item.qty * (item.shippingRule === "half_6" ? 1 : 2), 0);
+    sum + item.qty * shippingRuleUnits(item.shippingRule) * 2, 0);
   const full = Math.floor(units / 6);
   const remainder = units % 6;
   const fees = rates[profile][offshore ? "island" : "main"];

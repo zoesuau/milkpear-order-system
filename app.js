@@ -30,7 +30,7 @@ function calculateGroupShipping(items, offshore, legacyCalculate) {
   const selected = items.filter(item => item.qty > 0);
   const groups = selected.map(item => parseGroupShippingRule(item.shippingRule));
   const first = groups.find(Boolean);
-  if (!first) return legacyCalculate(selected.reduce((sum,item) => sum + item.qty * (item.shippingRule === 'half_6' ? 0.5 : 1),0));
+  if (!first) return legacyCalculate(selected.reduce((sum,item) => sum + item.qty * shippingRuleUnits(item.shippingRule),0));
   if (groups.some(group => !group || group.name !== first.name)) throw Error('SHIPPING_GROUP_MIX_NOT_SUPPORTED');
   if (selected.some(item => !Number.isSafeInteger(item.qty) || item.qty < 1) ||
       groups.some(group => JSON.stringify(group) !== JSON.stringify(first))) throw Error('GROUP_SHIPPING_REFRESH_REQUIRED');
@@ -54,7 +54,7 @@ function groupShippingMessage(code) {
 }
 function publicGroupShippingLabel(product) {
  const group=parseGroupShippingRule(getPublicProductShippingRule(product));
- return group ? (isGroupShippingReady(group.shipping) ? `每 ${group.shipping.boxes} 盒一組免運，剩餘盒數另計` : '運費尚未設定') : getPublicProductShippingRule(product)==='half_6'?'六盒免運':'三盒免運';
+ return group ? (isGroupShippingReady(group.shipping) ? `每 ${group.shipping.boxes} 盒一組免運，剩餘盒數另計` : '運費尚未設定') : ({full_1:'一箱免運',half_6:'六盒免運',standard_3:'三盒免運'})[getPublicProductShippingRule(product)];
 }
 let citySelector;
 let orderHistoryList = [];
@@ -1532,7 +1532,7 @@ function renderSeasonalShippingNotice() {
   const rates = activeSeasonalShippingRates?.[profile];
   const show = !!rates && listed.every(product =>
     getSeasonalShippingProfile(product.variety) === profile &&
-    ["standard_3", "half_6"].includes(product.shippingRule));
+    ["standard_3", "half_6", "full_1"].includes(product.shippingRule));
   panel.hidden = !show;
   legacy.hidden = show;
   const legacyMikan = document.getElementById("legacy-mikan-shipping-note");
@@ -1548,7 +1548,7 @@ function renderSeasonalShippingNotice() {
   const priceLines = rates.main.map((fee, index) =>
     `<li>${names[index]}：本島 ${money(fee)}，離島 ${money(rates.island[index])}</li>`).join("");
   const units = isMikan
-    ? "五斤、十斤可混搭。十斤 1 盒等同五斤 2 盒。"
+    ? "五斤、十斤可混搭。十斤 1 盒等同五斤 2 盒，三十斤 1 箱等同五斤 6 盒。"
     : "一般禮盒每盒為 1 個運費箱數，採半箱規則的商品每盒為 0.5 個。";
   panel.innerHTML = `<h3>${isMikan ? "日本蜜柑" : "牛奶梨"}運費說明</h3>
     <p>黑貓宅急便常溫配送，同一地址合併計算。</p>
@@ -1607,6 +1607,7 @@ function isTwoPieceCategory(category) {
 }
 
 function getPublicProductShippingRule(product) {
+  if (product?.variety === "日本蜜柑" && product?.count === "30斤") return "full_1";
   return product?.shippingRule || (isTwoPieceCategory(product?.category) ||
     (product?.variety === "日本蜜柑" && product?.count === "5斤") ? "half_6" : "standard_3");
 }
@@ -2282,7 +2283,7 @@ function calculate() {
     totalBoxes += qty;
     const rule = input.getAttribute("data-shipping-rule") || getPublicProductShippingRule({category:input.getAttribute("data-category")});
     shippingItems.push({qty,shippingRule:rule,variety:input.getAttribute("data-variety")});
-    shippingBoxes += qty * (rule === "half_6" ? 0.5 : 1);
+    shippingBoxes += qty * shippingRuleUnits(rule);
     subTotal += qty * price;
   });
 
