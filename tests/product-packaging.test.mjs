@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
 const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+const seasonal=readFileSync(new URL('../seasonal-shipping.js',import.meta.url),'utf8');
 const contracts=JSON.parse(readFileSync(new URL('./unchanged-contracts.json',import.meta.url),'utf8'));
 const base={id:'g8',code:'G8',variety:'蔗香梨',grade:'8A',category:'一般禮盒',count:'6顆',price:1200,stock:80,active:true,sortOrder:1,shippingRule:'standard_3',productSeries:'禮盒版',imageUrl:'https://example.com/gift.png'};
 const premium={...base,id:'p8',code:'P8',productSeries:'精裝版',price:1500,imageUrl:'https://example.com/premium.png'};
@@ -12,6 +13,7 @@ function runtime(){
  const nodes=new Map([['groupShippingError',{textContent:'',hidden:true}]]),inputs=[];
  const doc={readyState:'loading',addEventListener(){},querySelectorAll:s=>s==='.qty-input'?inputs:[],querySelector:()=>null,getElementById:id=>nodes.get(id)||null};
  const c=vm.createContext({document:doc,window:{ORDER_SYSTEM_CONFIG:{line:{},productId:'fixture',customerId:'sanheyuan',environment:'test'}},URL,console,sessionStorage:{getItem(){return null}},alert(){}});
+ vm.runInContext(seasonal,c);
  vm.runInContext(app,c);
  vm.runInContext('recordOrderFunnelEvent=()=>{}; scheduleOrderDraftSave=()=>{}; updateOrderSubmitAvailability=()=>{};',c);
  return {c,nodes,inputs};
@@ -38,7 +40,7 @@ test('dropdown contains packaging labels only and every SKU keeps exactly one ca
 });
 test('switching packaging changes only visible pane; all quantities survive independently',()=>{
  const {c}=runtime();const panes=[{dataset:{productId:'g8'},hidden:false,value:2},{dataset:{productId:'p8'},hidden:true,value:1}];
- const card={dataset:{packagingGroup:c.getPublicPackagingGroupKey(base)},querySelectorAll:()=>panes};
+ const card={dataset:{packagingGroup:c.getPublicPackagingGroupKey(base)},querySelectorAll:()=>panes,querySelector:()=>select};
  const select={value:'p8',closest:()=>card};c.selectPublicProductPackaging(select);
  assert.equal(panes[0].hidden,true);assert.equal(panes[1].hidden,false);assert.equal(panes[0].value,2);
  assert.match(c.renderPublicProductCard([base,premium]),/value="p8" selected/);
@@ -92,4 +94,17 @@ test('shared fruit inventory still limits all packaging selections together',()=
  const {c}=runtime();const products=[{...base,inventoryUnit:'fruit',stockPoolKey:'pool',unitsPerBox:6,availableUnits:60,stock:10},{...premium,inventoryUnit:'fruit',stockPoolKey:'pool',unitsPerBox:6,availableUnits:60,stock:10}];
  c.testProducts=products;vm.runInContext('PUBLIC_PRODUCT_CATALOG=testProducts;',c);
  assert.equal(c.getAvailableBoxesForSelection(products[0],id=>id==='p8'?8:0),2);
+});
+
+test('mandarin packaging has matching photos and keeps different weights separate', () => {
+  const {c}=runtime();
+  const gift={...base,variety:'日本蜜柑',grade:'5斤',count:'5斤'};
+  const q={...gift,id:'q5',productSeries:'Ｑ版',imageUrl:'https://example.com/q.png'};
+  const large={...gift,id:'g10',grade:'10斤',count:'10斤'};
+  const groups=c.groupPublicProductPackaging([gift,q,large]);
+  assert.deepEqual(JSON.parse(JSON.stringify(groups.map(group=>group.map(product=>product.id)))), [['g8','q5'],['g10']]);
+  const html=c.renderPublicProductCard([gift,q]);
+  assert.match(html,/option value="q5">Ｑ版<\/option>/);
+  assert.match(html,/data-variant-id="q5"/);
+  assert.match(html,/加入購物車/);
 });

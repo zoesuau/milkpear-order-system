@@ -1723,7 +1723,8 @@ function getPublicPackagingLabel(product) {
   // Existing pear gift-box SKUs predate packaging metadata. Keep their codes
   // and stored names intact while exposing the gift/premium selector.
   if (!label && ["牛奶梨", "蔗香梨"].includes(product?.variety)) return "禮盒版";
-  return ["禮盒版", "精裝版"].includes(label) ? label : "";
+  const labels = product?.variety === "日本蜜柑" ? ["禮盒版", "Ｑ版", "火燒柑"] : ["禮盒版", "精裝版"];
+  return labels.includes(label) ? label : "";
 }
 
 function getPublicPackagingGroupKey(product) {
@@ -1754,8 +1755,9 @@ function groupPublicProductPackaging(products) {
       groups.push([product]);
     } else if (!emitted.has(key)) {
       emitted.add(key);
+      const order = ["禮盒版", "精裝版", "Ｑ版", "火燒柑"];
       groups.push(variants.slice().sort((a, b) =>
-        ["禮盒版", "精裝版"].indexOf(a.productSeries) - ["禮盒版", "精裝版"].indexOf(b.productSeries)));
+        order.indexOf(getPublicPackagingLabel(a)) - order.indexOf(getPublicPackagingLabel(b))));
     }
   });
   return groups;
@@ -1787,19 +1789,44 @@ function renderPublicProductCard(variants) {
         </div>
         ${selector}
       </div>
-      ${variants.map((item) => renderPublicProductVariant(item, item.id !== selectedId)).join("")}
+      ${variants.map((item) => renderPublicProductVariant(item, item.id !== selectedId, variants)).join("")}
     </article>`;
 }
 
 function selectPublicProductPackaging(select) {
-  const card = select.closest(".product-photo-card");
-  if (!card) return;
+  setPublicProductPackaging(select.closest(".product-photo-card"), select.value);
+}
+
+function selectPublicPackagingPhoto(button) {
+  const card = button.closest(".product-photo-card");
+  if (setPublicProductPackaging(card, button.dataset.variantId)) {
+    const activePhoto = [...card.querySelectorAll(".product-variant-pane:not([hidden]) .product-packaging-thumb")]
+      .find(photo => photo.dataset.variantId === button.dataset.variantId);
+    activePhoto?.focus({ preventScroll: true });
+  }
+}
+
+function setPublicProductPackaging(card, productId) {
+  if (!card) return false;
   const panes = [...card.querySelectorAll(".product-variant-pane, .product-card-price")];
-  if (!panes.some((pane) => pane.dataset.productId === select.value)) return;
-  publicPackagingSelection.set(card.dataset.packagingGroup, select.value);
-  panes.forEach((pane) => { pane.hidden = pane.dataset.productId !== select.value; });
-  // Each pane retains its own canonical quantity input. Switching never transfers
-  // quantities, prices, stock limits or shipping rules between product codes.
+  if (!panes.some(pane => pane.dataset.productId === productId)) return false;
+  publicPackagingSelection.set(card.dataset.packagingGroup, productId);
+  const select = card.querySelector(".product-packaging-select");
+  if (select) select.value = productId;
+  panes.forEach(pane => { pane.hidden = pane.dataset.productId !== productId; });
+  return true;
+}
+
+function renderPublicPackagingPhotos(variants, currentId) {
+  if (!variants.some(product => product.imageUrl)) return "";
+  return `<div class="product-packaging-photos" aria-label="包裝照片">${variants.map(product => {
+    const label = escapeHtml(getPublicPackagingLabel(product) || product.productSeries || product.count);
+    const image = product.imageUrl ? `<img src="${escapeHtmlAttribute(product.imageUrl)}" alt=""
+      loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="handlePublicProductImageError(this)">` : "";
+    return `<button type="button" class="product-packaging-thumb" aria-label="${label}"
+      aria-pressed="${product.id === currentId}" data-variant-id="${escapeHtmlAttribute(product.id)}"
+      onclick="selectPublicPackagingPhoto(this)">${image}<span class="product-photo-empty"${image ? " hidden" : ""}>${label}</span></button>`;
+  }).join("")}</div>`;
 }
 
 function handlePublicProductImageError(image) {
@@ -1808,7 +1835,7 @@ function handlePublicProductImageError(image) {
   if (fallback) fallback.hidden = false;
 }
 
-function renderPublicProductVariant(product, hidden) {
+function renderPublicProductVariant(product, hidden, variants = [product]) {
   const isTwoPiece = isTwoPieceCategory(product.category);
   const categoryBadge = isTwoPiece
     ? '<span class="product-direct-badge">兩顆裝</span>'
@@ -1830,15 +1857,64 @@ function renderPublicProductVariant(product, hidden) {
           ${categoryBadge}
           ${product.productSeries && !getPublicPackagingLabel(product) ? `<div class="product-direct-count">${escapeHtml(product.productSeries)}</div>` : ""}
           <div class="product-direct-count product-packaging-summary">${product.variety === "日本蜜柑" ? "" : `${escapeHtml(product.count)}裝・`}${escapeHtml(publicGroupShippingLabel(product))}</div>
+          ${renderPublicPackagingPhotos(variants, product.id)}
           ${stockText}
         </div>
       </div>
       <div class="product-direct-qty-row">
-        <span>訂購數量：</span>
-        ${renderQtyControl(product, "qty-input product-direct-input")}
+        <div class="cart-product-controls">
+          <div class="qty-control">
+            <button type="button" class="qty-btn" aria-label="減少一盒" onclick="stepQty(this, -1)">−</button>
+            <input class="product-cart-draft" type="number" min="1" step="1" value="1"
+              aria-label="${escapeHtmlAttribute([product.variety, product.grade, product.productSeries, "訂購盒數"].filter(Boolean).join(" "))}">
+            <button type="button" class="qty-btn" aria-label="增加一盒" onclick="stepQty(this, 1)">+</button>
+          </div>
+          <button type="button" class="cart-primary-button" onclick="addPublicProductToCart(this)">加入購物車</button>
+        </div>
+        <div class="product-committed-qty" hidden>${renderQtyControl(product, "qty-input product-direct-input")}</div>
+        <p class="cart-product-feedback" role="status" hidden></p>
       </div>
     </div>
   `;
+}
+
+function addPublicProductToCart(button) {
+  const pane = button.closest(".product-variant-pane");
+  const draft = pane.querySelector(".product-cart-draft");
+  const feedback = pane.querySelector(".cart-product-feedback");
+  const product = getPublicProductById(pane.dataset.productId);
+  if (!product) return;
+  const quantity = draft.valueAsNumber;
+  const remaining = getRemainingStock(product);
+  feedback.hidden = false;
+  if (!Number.isSafeInteger(quantity) || quantity < 1) {
+    feedback.textContent = "請輸入 1 盒以上的整數。";
+    return;
+  }
+  if (remaining !== null && quantity > remaining) {
+    feedback.textContent = remaining ? `這個包裝目前還可加 ${remaining} 盒。` : "這個包裝目前無法再加購。";
+    return;
+  }
+  const total = getSelectedProductQty(product.id) + quantity;
+  if (!Number.isSafeInteger(total)) {
+    feedback.textContent = "盒數過多，請輸入較小的數量。";
+    return;
+  }
+  syncAndCalculate(product.id, total);
+  scheduleOrderDraftSave();
+  draft.value = "1";
+  feedback.textContent = `已加入 ${quantity} 盒。`;
+}
+
+function changePublicCartQuantity(button, step) {
+  const id = button.dataset.productId;
+  const quantity = getSelectedProductQty(id);
+  syncAndCalculate(id, step === 0 ? 0 : Math.max(0, quantity + step));
+  scheduleOrderDraftSave();
+  const summary = document.getElementById("selectedProductSummary");
+  const replacement = [...summary.querySelectorAll("button[data-product-id]")].find(control =>
+    control.dataset.productId === id && control.dataset.cartStep === button.dataset.cartStep);
+  (replacement || summary).focus({ preventScroll: true });
 }
 
 function getCategoryDisplayName(category) {
@@ -1929,10 +2005,17 @@ function renderSelectedProductSummary() {
   if (!summary) return;
 
   const items = getSelectedOrderItemsFromHiddenInputs();
+  const totalBoxes = items.reduce((sum, item) => sum + item.qty, 0);
+  const subtotal = items.reduce((sum, item) => sum + item.qty * item.price, 0);
+  const cartShortcut = document.getElementById("publicCartShortcut");
+  if (cartShortcut) {
+    cartShortcut.hidden = !totalBoxes;
+    cartShortcut.textContent = `查看購物車 · ${totalBoxes} 盒`;
+  }
   if (!items.length) {
     summary.innerHTML = `
-      <div class="selected-summary-title">已選商品</div>
-      <div class="selected-summary-empty">尚未選擇商品</div>
+      <h2 class="selected-summary-title">購物車</h2>
+      <div class="selected-summary-empty">購物車目前沒有商品。</div>
     `;
     return;
   }
@@ -1955,11 +2038,7 @@ function renderSelectedProductSummary() {
         `;
 
   summary.innerHTML = `
-    <div class="selected-summary-title">已選商品</div>
-    <div class="selected-category-totals">
-      <div><span>一般禮盒</span><strong>${selectionState.generalBoxes}盒</strong></div>
-      <div><span>兩粒禮盒</span><strong>${selectionState.twoPieceBoxes}盒</strong></div>
-    </div>
+    <h2 class="selected-summary-title">購物車</h2>
     ${twoPieceProgress}
     <div class="selected-summary-list">
       ${items
@@ -1972,12 +2051,24 @@ function renderSelectedProductSummary() {
           return `
             <div class="selected-summary-item">
               <span>${escapeHtml(label)}</span>
-              <strong>× ${item.qty}</strong>
+              <div class="cart-line-controls" aria-label="調整 ${escapeHtmlAttribute(label)}">
+                <button type="button" data-product-id="${escapeHtmlAttribute(item.id)}" data-cart-step="-1"
+                  aria-label="減少 ${escapeHtmlAttribute(label)} 一盒" onclick="changePublicCartQuantity(this, -1)">−</button>
+                <strong aria-label="目前 ${item.qty} 盒">${item.qty} 盒</strong>
+                <button type="button" data-product-id="${escapeHtmlAttribute(item.id)}" data-cart-step="1"
+                  aria-label="增加 ${escapeHtmlAttribute(label)} 一盒" onclick="changePublicCartQuantity(this, 1)">+</button>
+                <button type="button" data-product-id="${escapeHtmlAttribute(item.id)}" data-cart-step="0"
+                  aria-label="移除 ${escapeHtmlAttribute(label)}" onclick="changePublicCartQuantity(this, 0)">移除</button>
+              </div>
               ${stockText}
             </div>
           `;
         })
         .join("")}
+    </div>
+    <div class="cart-checkout">
+      <span>商品小計 <strong>$${subtotal.toLocaleString("zh-TW")}</strong></span>
+      <a class="cart-primary-button" href="#checkoutDetails">填寫訂購資料</a>
     </div>
   `;
 }

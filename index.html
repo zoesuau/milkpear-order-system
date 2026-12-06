@@ -18,7 +18,7 @@
     />
 
     <!-- 🎯 核心引入 2：連動你的獨立排版樣式表 -->
-    <link rel="stylesheet" href="style.css?v=20261129-shipping-batch-state-v1" />
+    <link rel="stylesheet" href="style.css?v=20261206-cart" />
     <script src="https://cdn.jsdelivr.net/npm/tw-city-selector/dist/tw-city-selector.min.js"></script>
   </head>
 
@@ -107,10 +107,12 @@
           <div id="productCatalogSections"></div>
         </div>
 
-        <div class="selected-summary" id="selectedProductSummary">
-          <div class="selected-summary-title">已選商品</div>
-          <div class="selected-summary-empty">尚未選擇商品</div>
+        <div class="selected-summary" id="selectedProductSummary" tabindex="-1">
+          <h2 class="selected-summary-title">購物車</h2>
+          <div class="selected-summary-empty">購物車目前沒有商品。</div>
         </div>
+
+        <a class="public-cart-shortcut" id="publicCartShortcut" href="#selectedProductSummary" hidden>查看購物車</a>
 
         <!-- 說明區塊 -->
         <div class="info-section">
@@ -142,7 +144,7 @@
           </div>
         </div>
 
-        <div class="customer-form">
+        <div class="customer-form" id="checkoutDetails" tabindex="-1">
           <!-- 1. 收件人 -->
           <div class="form-section-title">
             <h3>
@@ -413,6 +415,6 @@
     </div>
     <script src="./customer-config.js?v=20260812-config-1"></script>
     <script src="./seasonal-shipping.js?v=20261206-mikan30"></script>
-    <script src="./app.js?v=20261206-mikan-shipping-note"></script>
+    <script src="./app.js?v=20261206-cart"></script>
   </body>
 </html>
