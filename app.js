@@ -1547,13 +1547,17 @@ function renderSeasonalShippingNotice() {
   const money = amount => amount === 0 ? "免運" : `$${amount.toLocaleString("zh-TW")}`;
   const priceLines = rates.main.map((fee, index) =>
     `<li>${names[index]}：本島 ${money(fee)}，離島 ${money(rates.island[index])}</li>`).join("");
-  const units = isMikan
-    ? "五斤、十斤可混搭。十斤 1 盒等同五斤 2 盒，三十斤 1 箱等同五斤 6 盒。"
-    : "一般禮盒每盒為 1 個運費箱數，採半箱規則的商品每盒為 0.5 個。";
+  const freeShippingDetails = isMikan
+    ? `<br><h3 style="background-color: var(--accent-color)">免運規則</h3>
+       <p class="highlight-red">本島同地址每滿 6 盒五斤等量免運</p>
+       <p>例如：五斤裝 8 盒寄到同一個本島地址，其中 6 盒免運，剩下 2 盒${rates.main[0] === 0 ? "也免運" : `加收 ${money(rates.main[0])} 運費`}。</p>
+       <p><strong>混搭也能湊免運。</strong>十斤 1 盒等同五斤 2 盒，30 斤 1 箱等同五斤 6 盒。例如五斤 2 盒加十斤 2 盒，剛好湊滿一箱，本島免運。</p>`
+    : "<p>一般禮盒每盒為 1 個運費箱數，採半箱規則的商品每盒為 0.5 個。每滿一箱套用滿箱費率，剩餘盒數另計。</p>";
   panel.innerHTML = `<h3>${isMikan ? "日本蜜柑" : "牛奶梨"}運費說明</h3>
     <p>黑貓宅急便常溫配送，同一地址合併計算。</p>
     <ul style="padding-left:20px;margin:6px 0">${priceLines}</ul>
-    <p>${units}每滿一箱套用滿箱費率，剩餘盒數另計。貨到付款每筆加 $30。</p>`;
+    ${freeShippingDetails}
+    <p>貨到付款每筆加 $30。</p>`;
 }
 
 function applyPublicSiteSettings(siteSettings) {
