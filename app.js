@@ -1459,10 +1459,11 @@ if (document.readyState === "loading") {
 }
 
 function getActivePublicProducts() {
+  const stocked = new Set(PUBLIC_PRODUCT_CATALOG.filter(p => p.active && p.parentId && p.stock !== 0).map(p => p.parentId));
   return PUBLIC_PRODUCT_CATALOG.filter(
     (product) =>
       product.active === true &&
-      (!Number.isInteger(product.stock) || product.stock > 0),
+      (!Number.isInteger(product.stock) || product.stock > 0 || stocked.has(product.parentId)),
   ).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
@@ -1488,7 +1489,6 @@ async function fetchPublicProductCatalog() {
     }
 
     const products = payload.products.map(normalizePublicCatalogProduct);
-    if (!products.length) throw new Error("PRODUCT_CATALOG_EMPTY");
 
     PUBLIC_PRODUCT_CATALOG = products;
     publicProductCatalogState = "ready";
@@ -1528,16 +1528,16 @@ function renderSeasonalShippingNotice() {
   const legacy = document.getElementById("legacy-shipping-notice");
   if (!panel || !legacy) return;
   const listed = PUBLIC_PRODUCT_CATALOG.filter(product => product.active);
-  const profile = getSeasonalShippingProfile(listed[0]?.variety);
+  const profile = (listed[0]?.shippingProfile || getSeasonalShippingProfile(listed[0]?.variety));
   const rates = activeSeasonalShippingRates?.[profile];
   const show = !!rates && listed.every(product =>
-    getSeasonalShippingProfile(product.variety) === profile &&
+    (product.shippingProfile || getSeasonalShippingProfile(product.variety)) === profile &&
     ["standard_3", "half_6", "full_1"].includes(product.shippingRule));
   panel.hidden = !show;
   legacy.hidden = show;
   const legacyMikan = document.getElementById("legacy-mikan-shipping-note");
   if (legacyMikan && activeSeasonalShippingRates) {
-    legacyMikan.hidden = !listed.some(product => product.variety === "日本蜜柑");
+    legacyMikan.hidden = !listed.some(product => (product.shippingProfile || getSeasonalShippingProfile(product.variety)) === "mikan");
   }
   if (!show) return;
 
@@ -1553,7 +1553,7 @@ function renderSeasonalShippingNotice() {
        <p>例如：五斤裝 8 盒寄到同一個本島地址，其中 6 盒免運，剩下 2 盒${rates.main[0] === 0 ? "也免運" : `加收 ${money(rates.main[0])} 運費`}。</p>
        <p><strong>混搭也能湊免運。</strong>十斤 1 盒等同五斤 2 盒，30 斤 1 箱等同五斤 6 盒。例如五斤 2 盒加十斤 2 盒，剛好湊滿一箱，本島免運。</p>`
     : "<p>一般禮盒每盒為 1 個運費箱數，採半箱規則的商品每盒為 0.5 個。每滿一箱套用滿箱費率，剩餘盒數另計。</p>";
-  panel.innerHTML = `<h3>${isMikan ? "日本蜜柑" : "牛奶梨"}運費說明</h3>
+  panel.innerHTML = `<h3>${escapeHtml([...new Set(listed.map(p => p.variety))].join("、"))}運費說明</h3>
     <p>黑貓宅急便常溫配送，同一地址合併計算。</p>
     <ul style="padding-left:20px;margin:6px 0">${priceLines}</ul>
     ${freeShippingDetails}
@@ -1578,6 +1578,8 @@ function normalizePublicCatalogProduct(product) {
 
   return {
     id: String(product?.id ?? "").trim(),
+    parentId: String(product?.parentId || ""),
+    shippingProfile: String(product?.shippingProfile || ""),
     code: String(product?.code ?? "").trim(),
     variety: String(product?.variety ?? "").trim(),
     category: normalizePublicProductCategory(product?.category),
@@ -1611,9 +1613,9 @@ function isTwoPieceCategory(category) {
 }
 
 function getPublicProductShippingRule(product) {
-  if (product?.variety === "日本蜜柑" && product?.count === "30斤") return "full_1";
+  if (getSeasonalShippingProfile(product?.variety) === "mikan" && product?.count === "30斤") return "full_1";
   return product?.shippingRule || (isTwoPieceCategory(product?.category) ||
-    (product?.variety === "日本蜜柑" && product?.count === "5斤") ? "half_6" : "standard_3");
+    (getSeasonalShippingProfile(product?.variety) === "mikan" && product?.count === "5斤") ? "half_6" : "standard_3");
 }
 
 function renderPublicProductCatalog() {
@@ -1644,6 +1646,12 @@ function renderPublicProductCatalog() {
 
   const selectedBeforeRender = getSelectedQuantitiesByCode();
   const products = getActivePublicProducts();
+  if (!products.length) {
+    tabsRoot.innerHTML = "";
+    sectionRoot.innerHTML = '<div class="product-catalog-status">目前沒有上架且可訂購的商品。</div>';
+    calculate();
+    return;
+  }
   const groups = groupProductsByVariety(products);
   tabsRoot.innerHTML = "";
 
@@ -1660,7 +1668,7 @@ function renderPublicProductCatalog() {
 }
 
 function groupProductsByVariety(products) {
-  const groupMap = {};
+  const groupMap = Object.create(null);
   products.forEach((product) => {
     if (!groupMap[product.variety]) {
       groupMap[product.variety] = [];
@@ -1678,8 +1686,8 @@ function renderProductVarietyPanel(group) {
   const hasTwoPiece = group.products.some((product) =>
     isTwoPieceCategory(product.category),
   );
-  const hint = group.variety === "日本蜜柑"
-    ? "五斤裝、十斤裝皆可單盒購買，免運組數依各商品標示。"
+  const hint = group.products[0]?.shippingProfile === "mikan" || group.variety === "日本蜜柑"
+    ? "五斤、十斤及三十斤裝皆可單盒購買，免運組數依各商品標示。"
     : hasTwoPiece
       ? "兩顆裝禮盒可跨級別搭配，合計須為 2 的倍數；運費依各商品標示的規則計算。"
     : hasLowStock
@@ -1723,11 +1731,13 @@ function getPublicPackagingLabel(product) {
   // Existing pear gift-box SKUs predate packaging metadata. Keep their codes
   // and stored names intact while exposing the gift/premium selector.
   if (!label && ["牛奶梨", "蔗香梨"].includes(product?.variety)) return "禮盒版";
+  if (product.parentId) return label;
   const labels = product?.variety === "日本蜜柑" ? ["禮盒版", "Ｑ版", "火燒柑"] : ["禮盒版", "精裝版"];
   return labels.includes(label) ? label : "";
 }
 
 function getPublicPackagingGroupKey(product) {
+  if (product.parentId) return "product:" + product.parentId;
   return JSON.stringify([
     product.variety,
     String(product.grade).replace(/\s+/g, "").toUpperCase(),
@@ -1755,6 +1765,7 @@ function groupPublicProductPackaging(products) {
       groups.push([product]);
     } else if (!emitted.has(key)) {
       emitted.add(key);
+      if (product.parentId) { groups.push(variants); return; }
       const order = ["禮盒版", "精裝版", "Ｑ版", "火燒柑"];
       groups.push(variants.slice().sort((a, b) =>
         order.indexOf(getPublicPackagingLabel(a)) - order.indexOf(getPublicPackagingLabel(b))));
@@ -1767,9 +1778,9 @@ function renderPublicProductCard(variants) {
   const first = variants[0];
   const key = variants.length > 1 ? getPublicPackagingGroupKey(first) : `sku:${first.id}`;
   const selectedId = variants.some((item) => item.id === publicPackagingSelection.get(key))
-    ? publicPackagingSelection.get(key) : first.id;
+    ? publicPackagingSelection.get(key) : (variants.find(item => item.stock !== 0) || first).id;
   const packaging = getPublicPackagingLabel(first);
-  const title = `${first.variety} ${first.grade}${first.variety === "日本蜜柑" ? "裝" : ""}`;
+  const title = `${first.variety} ${first.grade}${(first.shippingProfile === "mikan" || first.variety === "日本蜜柑") ? "裝" : ""}`;
   const selector = packaging ? `
     <label class="product-packaging-label">包裝
       <select class="product-packaging-select" aria-label="${escapeHtmlAttribute(title)} 包裝"
@@ -1782,7 +1793,7 @@ function renderPublicProductCard(variants) {
       data-packaging-group="${escapeHtmlAttribute(key)}">
       <div class="product-card-heading">
         <div class="product-grade-price-row">
-          <h3 aria-label="${escapeHtmlAttribute(title)}">${escapeHtml(first.grade)}${first.variety === "日本蜜柑" ? "裝" : ""}</h3>
+          <h3 aria-label="${escapeHtmlAttribute(title)}">${escapeHtml(first.grade)}${(first.shippingProfile === "mikan" || first.variety === "日本蜜柑") ? "裝" : ""}</h3>
           <div class="product-card-prices" aria-live="polite">
             ${variants.map((item) => `<span class="product-direct-price product-card-price" data-product-id="${escapeHtmlAttribute(item.id)}"${item.id !== selectedId ? " hidden" : ""}>$${Number.isFinite(item.price) ? item.price.toLocaleString() : "0"}<small>／盒</small></span>`).join("")}
           </div>
@@ -1856,7 +1867,7 @@ function renderPublicProductVariant(product, hidden, variants = [product]) {
         <div class="product-variant-details" aria-live="polite">
           ${categoryBadge}
           ${product.productSeries && !getPublicPackagingLabel(product) ? `<div class="product-direct-count">${escapeHtml(product.productSeries)}</div>` : ""}
-          <div class="product-direct-count product-packaging-summary">${product.variety === "日本蜜柑" ? "" : `${escapeHtml(product.count)}裝・`}${escapeHtml(publicGroupShippingLabel(product))}</div>
+          <div class="product-direct-count product-packaging-summary">${(product.shippingProfile === "mikan" || product.variety === "日本蜜柑") ? "" : `${escapeHtml(product.count)}裝・`}${escapeHtml(publicGroupShippingLabel(product))}</div>
           ${renderPublicPackagingPhotos(variants, product.id)}
           ${stockText}
         </div>
@@ -1869,7 +1880,7 @@ function renderPublicProductVariant(product, hidden, variants = [product]) {
               aria-label="${escapeHtmlAttribute([product.variety, product.grade, product.productSeries, "訂購盒數"].filter(Boolean).join(" "))}">
             <button type="button" class="qty-btn" aria-label="增加一盒" onclick="stepQty(this, 1)">+</button>
           </div>
-          <button type="button" class="cart-primary-button" onclick="addPublicProductToCart(this)">加入購物車</button>
+          <button type="button" class="cart-primary-button" ${product.stock === 0 ? "disabled" : ""} onclick="addPublicProductToCart(this)">${product.stock === 0 ? "此款已售完" : "加入購物車"}</button>
         </div>
         <div class="product-committed-qty" hidden>${renderQtyControl(product, "qty-input product-direct-input")}</div>
         <p class="cart-product-feedback" role="status" hidden></p>
@@ -2184,6 +2195,7 @@ function renderQtyControl(product, inputClass) {
         data-level="${escapeHtmlAttribute(product.grade)}"
         data-variety="${escapeHtmlAttribute(product.variety)}"
         data-category="${escapeHtmlAttribute(product.category)}"
+        data-shipping-profile="${escapeHtmlAttribute(product.shippingProfile || "")}"
         data-shipping-rule="${escapeHtmlAttribute(getPublicProductShippingRule(product))}"
         data-weight="${escapeHtmlAttribute(product.weight)}"
         data-count="${escapeHtmlAttribute(product.count)}"
@@ -2377,7 +2389,7 @@ function calculate() {
     const price = parseInt(input.getAttribute("data-price")) || 0;
     totalBoxes += qty;
     const rule = input.getAttribute("data-shipping-rule") || getPublicProductShippingRule({category:input.getAttribute("data-category")});
-    shippingItems.push({qty,shippingRule:rule,variety:input.getAttribute("data-variety")});
+    shippingItems.push({qty,shippingRule:rule,shippingProfile:input.getAttribute("data-shipping-profile"),variety:input.getAttribute("data-variety")});
     shippingBoxes += qty * shippingRuleUnits(rule);
     subTotal += qty * price;
   });

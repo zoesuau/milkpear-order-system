@@ -63,6 +63,7 @@ async function fixture(t, options = {}) {
     const json = data => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
     if (url.origin === 'https://checkout.test.invalid') {
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
+      if (url.pathname === '/seasonal-shipping.js') return route.fulfill({contentType:'application/javascript',body:readFileSync(new URL('seasonal-shipping.js',root),'utf8')});
       if (url.pathname === '/app.js') return route.fulfill({ contentType: 'application/javascript', body: app });
       if (url.pathname === '/style.css') return route.fulfill({ contentType: 'text/css', body: css });
       if (url.pathname.startsWith('/assets/')) return route.fulfill({ status: 404, body: '' });

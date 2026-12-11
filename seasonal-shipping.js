@@ -26,7 +26,7 @@ function normalizeSeasonalShippingRates(input) {
 
 function getSeasonalShippingProfile(variety) {
   if (variety === "牛奶梨") return "pear";
-  if (variety === "日本蜜柑") return "mikan";
+  if (variety === "日本蜜柑" || variety === "火燒柑") return "mikan";
   return "";
 }
 
@@ -37,9 +37,9 @@ function shippingRuleUnits(rule) {
 
 function calculateSeasonalShipping(items, offshore, legacyCalculate, rates) {
   const selected = items.filter(item => item.qty > 0);
-  const profile = getSeasonalShippingProfile(selected[0]?.variety);
-  if (!rates || !profile || selected.some(item =>
-    getSeasonalShippingProfile(item.variety) !== profile ||
+  const profile = (selected[0]?.shippingProfile || getSeasonalShippingProfile(selected[0]?.variety));
+  if (!rates?.[profile] || selected.some(item =>
+    (item.shippingProfile || getSeasonalShippingProfile(item.variety)) !== profile ||
     !["standard_3", "half_6", "full_1"].includes(item.shippingRule))) {
     return calculateGroupShipping(items, offshore, legacyCalculate);
   }
