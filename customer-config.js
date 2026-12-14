@@ -15,6 +15,7 @@ window.ORDER_SYSTEM_CONFIG = Object.freeze({
     "loginChannelId": "2010484376"
   },
   "assets": {
-    "bannerImageUrl": "assets/sanheyuan-banner.png"
+    "bannerImageUrl": "assets/sanheyuan-mikan-banner-20261214.png",
+    "bannerSourceUrl": "https://drive.google.com/thumbnail?id=1ZKr6usQJVgTqo08P7C5HHg2wHVc582XL&sz=w2000"
   }
 });

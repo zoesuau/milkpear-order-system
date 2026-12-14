@@ -1566,7 +1566,9 @@ function applyPublicSiteSettings(siteSettings) {
   const bannerUrl = String(siteSettings?.bannerImageUrl ?? "").trim();
   const bannerImg = document.querySelector(".product-banner img");
   if (bannerImg && bannerUrl) {
-    bannerImg.src = bannerUrl;
+    const assets = ORDER_SYSTEM_CONFIG.assets || {};
+    bannerImg.src = bannerUrl === assets.bannerSourceUrl && assets.bannerImageUrl
+      ? assets.bannerImageUrl : bannerUrl;
   }
 }
 

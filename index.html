@@ -7,6 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
     <title>訂購系統</title>
+    <link rel="preload" as="image" href="assets/sanheyuan-mikan-banner-20261214.png" fetchpriority="high" />
     <!-- 🎯 核心引入 1：LINE 官方 LIFF SDK -->
     <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
@@ -96,7 +97,8 @@
 
         <div class="product-banner">
           <img
-            src="assets/sanheyuan-banner.png"
+            src="assets/sanheyuan-mikan-banner-20261214.png"
+            width="2000" height="688" fetchpriority="high"
             alt="商品示意"
             onerror="this.closest('.product-banner').style.display='none'"
           />
@@ -413,8 +415,8 @@
         <div id="historyContainer"></div>
       </div>
     </div>
-    <script src="./customer-config.js?v=20260812-config-1"></script>
+    <script src="./customer-config.js?v=20261214-banner-startup"></script>
     <script src="./seasonal-shipping.js?v=20261211-variants"></script>
-    <script src="./app.js?v=20261214-product-cover"></script>
+    <script src="./app.js?v=20261214-banner-startup"></script>
   </body>
 </html>
