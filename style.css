@@ -1698,7 +1698,7 @@ input[type="number"] {
 .product-packaging-select:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .product-packaging-select:disabled { opacity: 1; color: var(--text-muted); cursor: default; }
 .product-variant-pane, .product-variant-main { display: contents; }
-.product-variant-pane[hidden], .product-photo-frame [hidden] { display: none !important; }
+.product-variant-pane[hidden], .product-photo-frame[hidden], .product-photo-frame [hidden] { display: none !important; }
 .product-photo-frame {
   grid-column: 1;
   grid-row: 1 / span 2;

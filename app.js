@@ -1585,6 +1585,7 @@ function normalizePublicCatalogProduct(product) {
     category: normalizePublicProductCategory(product?.category),
     productSeries: String(product?.productSeries ?? "").trim(),
     imageUrl: normalizePublicProductImageUrl(product?.imageUrl),
+    coverUrl: normalizePublicProductImageUrl(product?.coverUrl),
     inventoryUnit: product?.inventoryUnit === 'fruit' ? 'fruit' : 'box',
     stockPoolKey: String(product?.stockPoolKey || ''),
     unitsPerBox: Number(product?.unitsPerBox || 1),
@@ -1824,18 +1825,44 @@ function setPublicProductPackaging(card, productId) {
   publicPackagingSelection.set(card.dataset.packagingGroup, productId);
   const select = card.querySelector(".product-packaging-select");
   if (select) select.value = productId;
-  panes.forEach(pane => { pane.hidden = pane.dataset.productId !== productId; });
+  panes.forEach(pane => {
+    pane.hidden = pane.dataset.productId !== productId;
+    if (!pane.hidden) setPublicProductPhoto(pane, "variant");
+  });
   return true;
 }
 
+function setPublicProductPhoto(pane, kind) {
+  const frames = [...(pane.querySelectorAll?.("[data-photo-kind]") || [])];
+  if (!frames.length) return;
+  const showingCover = kind === "cover" && frames.some(frame => frame.dataset.photoKind === "cover");
+  frames.forEach(frame => { frame.hidden = (frame.dataset.photoKind === "cover") !== showingCover; });
+  for (const button of pane.querySelectorAll(".product-packaging-thumb")) {
+    button.setAttribute("aria-pressed", String(button.hasAttribute("data-cover-photo")
+      ? showingCover : !showingCover && button.dataset.variantId === pane.dataset.productId));
+  }
+}
+
+function selectPublicProductCover(button) {
+  setPublicProductPhoto(button.closest(".product-variant-pane"), "cover");
+}
+
+function getPublicProductCover(variants) {
+  return variants.find(product => product.coverUrl)?.coverUrl || "";
+}
+
 function renderPublicPackagingPhotos(variants, currentId) {
-  if (!variants.some(product => product.imageUrl)) return "";
-  return `<div class="product-packaging-photos" aria-label="包裝照片">${variants.map(product => {
+  const cover = getPublicProductCover(variants);
+  if (!cover && !variants.some(product => product.imageUrl)) return "";
+  const coverThumb = cover ? `<button type="button" class="product-packaging-thumb" aria-label="主照片"
+    aria-pressed="true" data-cover-photo onclick="selectPublicProductCover(this)"><img src="${escapeHtmlAttribute(cover)}" alt=""
+    loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="handlePublicProductImageError(this)"><span class="product-photo-empty" hidden>主照片</span></button>` : "";
+  return `<div class="product-packaging-photos" aria-label="商品與包裝照片">${coverThumb}${variants.map(product => {
     const label = escapeHtml(getPublicPackagingLabel(product) || product.productSeries || product.count);
     const image = product.imageUrl ? `<img src="${escapeHtmlAttribute(product.imageUrl)}" alt=""
       loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="handlePublicProductImageError(this)">` : "";
     return `<button type="button" class="product-packaging-thumb" aria-label="${label}"
-      aria-pressed="${product.id === currentId}" data-variant-id="${escapeHtmlAttribute(product.id)}"
+      aria-pressed="${!cover && product.id === currentId}" data-variant-id="${escapeHtmlAttribute(product.id)}"
       onclick="selectPublicPackagingPhoto(this)">${image}<span class="product-photo-empty"${image ? " hidden" : ""}>${label}</span></button>`;
   }).join("")}</div>`;
 }
@@ -1847,6 +1874,7 @@ function handlePublicProductImageError(image) {
 }
 
 function renderPublicProductVariant(product, hidden, variants = [product]) {
+  const cover = getPublicProductCover(variants);
   const isTwoPiece = isTwoPieceCategory(product.category);
   const categoryBadge = isTwoPiece
     ? '<span class="product-direct-badge">兩顆裝</span>'
@@ -1857,7 +1885,11 @@ function renderPublicProductVariant(product, hidden, variants = [product]) {
   return `
     <div class="product-variant-pane" data-product-id="${escapeHtmlAttribute(product.id)}"${hidden ? " hidden" : ""}>
       <div class="product-variant-main">
-        <div class="product-photo-frame">
+        ${cover ? `<div class="product-photo-frame" data-photo-kind="cover"><img src="${escapeHtmlAttribute(cover)}"
+          alt="${escapeHtmlAttribute([product.variety, product.grade, '主照片'].join(' '))}"
+          loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="handlePublicProductImageError(this)">
+          <span class="product-photo-empty" hidden>主照片暫時無法載入</span></div>` : ""}
+        <div class="product-photo-frame" data-photo-kind="variant"${cover ? " hidden" : ""}>
           ${product.imageUrl ? `<img src="${escapeHtmlAttribute(product.imageUrl)}"
             alt="${escapeHtmlAttribute([product.variety, product.grade, product.productSeries].filter(Boolean).join(" "))}"
             loading="lazy" decoding="async" referrerpolicy="no-referrer"

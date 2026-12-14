@@ -108,3 +108,21 @@ test('mandarin packaging has matching photos and keeps different weights separat
   assert.match(html,/data-variant-id="q5"/);
   assert.match(html,/加入購物車/);
 });
+
+
+test('saved family cover reaches the card independently of each packaging photo', () => {
+  const {c}=runtime();
+  const coverUrl='https://example.com/cover.png';
+  const gift=c.normalizePublicCatalogProduct({...base,coverUrl});
+  const other=c.normalizePublicCatalogProduct({...premium,coverUrl});
+  assert.equal(gift.coverUrl,coverUrl);
+  assert.equal(gift.imageUrl,base.imageUrl);
+  const html=c.renderPublicProductCard([gift,other]);
+  assert.match(html,/data-photo-kind="cover"/);
+  assert.match(html,/data-photo-kind="variant" hidden/);
+  assert.match(html,/aria-label="主照片"/);
+  assert.equal(c.normalizePublicCatalogProduct({...base,coverUrl:'javascript:alert(1)'}).coverUrl,'');
+  const legacy=c.renderPublicProductCard([base,premium]);
+  assert.doesNotMatch(legacy,/data-photo-kind="cover"/);
+  assert.doesNotMatch(legacy,/data-photo-kind="variant" hidden/);
+});
