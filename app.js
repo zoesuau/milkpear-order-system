@@ -1318,7 +1318,7 @@ function renderMyOrders(focusOrderNo = "") {
                 ${myOrderDetailRow("最後更新", order?.lastUpdatedAt)}
                 ${myOrderDetailRow("備註", order?.customerNote)}
                </div>
-              <div class="my-order-items"><strong>商品明細</strong>\n${escapeHtml(order?.itemsSummary || "無商品資料")}</div>
+              <div class="my-order-items"><strong>商品明細</strong>\n${escapeHtml(order?.itemsDisplaySummary || order?.itemsSummary || "無商品資料")}</div>
             </div>
           </details>
         </article>`;
@@ -1580,7 +1580,7 @@ function normalizePublicCatalogProduct(product) {
 
   return {
     id: String(product?.id ?? "").trim(),
-    parentId: String(product?.parentId || ""),
+    parentId: String(product?.parentId || ""),catalogDisplay:product?.catalogDisplay,catalogGroupOptions:product?.catalogGroupOptions,
     shippingProfile: String(product?.shippingProfile || ""),
     code: String(product?.code ?? "").trim(),
     variety: String(product?.variety ?? "").trim(),
@@ -1730,6 +1730,9 @@ function normalizePublicProductImageUrl(value) {
 }
 
 function getPublicPackagingLabel(product) {
+  const display=catalogProjection_(product);
+  if(product.catalogDisplay||product.catalogGroupOptions)return display.label||display.style;
+  if(product.shippingProfile==='mikan'||['日本蜜柑','火燒柑'].includes(product.variety))return display.style;
   const label = String(product?.productSeries || "").trim();
   // Existing pear gift-box SKUs predate packaging metadata. Keep their codes
   // and stored names intact while exposing the gift/premium selector.
@@ -1769,7 +1772,7 @@ function groupPublicProductPackaging(products) {
     } else if (!emitted.has(key)) {
       emitted.add(key);
       if (product.parentId) { groups.push(variants); return; }
-      const order = ["禮盒版", "精裝版", "Ｑ版", "火燒柑"];
+      const order = ["禮盒版", "精裝版", "Q版", "Ｑ版", "火燒柑"];
       groups.push(variants.slice().sort((a, b) =>
         order.indexOf(getPublicPackagingLabel(a)) - order.indexOf(getPublicPackagingLabel(b))));
     }
@@ -1784,7 +1787,10 @@ function renderPublicProductCard(variants) {
     ? publicPackagingSelection.get(key) : (variants.find(item => item.stock !== 0) || first).id;
   const packaging = getPublicPackagingLabel(first);
   const title = `${first.variety} ${first.grade}${(first.shippingProfile === "mikan" || first.variety === "日本蜜柑") ? "裝" : ""}`;
-  const selector = packaging ? `
+  const configured=variants.some(item=>item.catalogDisplay||item.catalogGroupOptions);
+  const cardTitle=configured?(variants.length===1?catalogProjection_(first).label||first.variety:first.variety):
+    first.grade+((first.shippingProfile==='mikan'||['日本蜜柑','火燒柑'].includes(first.variety))?'裝':'');
+  const selector = packaging && (variants.length>1||first.catalogGroupOptions?.fields?.variants==='always'||(!configured&&['牛奶梨','蔗香梨'].includes(first.variety))) ? `
     <label class="product-packaging-label">包裝
       <select class="product-packaging-select" aria-label="${escapeHtmlAttribute(title)} 包裝"
         onchange="selectPublicProductPackaging(this)" ${variants.length === 1 ? "disabled" : ""}>
@@ -1796,9 +1802,9 @@ function renderPublicProductCard(variants) {
       data-packaging-group="${escapeHtmlAttribute(key)}">
       <div class="product-card-heading">
         <div class="product-grade-price-row">
-          <h3 aria-label="${escapeHtmlAttribute(title)}">${escapeHtml(first.grade)}${(first.shippingProfile === "mikan" || first.variety === "日本蜜柑") ? "裝" : ""}</h3>
+          <h3 aria-label="${escapeHtmlAttribute(title)}">${escapeHtml(cardTitle)}</h3>
           <div class="product-card-prices" aria-live="polite">
-            ${variants.map((item) => `<span class="product-direct-price product-card-price" data-product-id="${escapeHtmlAttribute(item.id)}"${item.id !== selectedId ? " hidden" : ""}>$${Number.isFinite(item.price) ? item.price.toLocaleString() : "0"}<small>／盒</small></span>`).join("")}
+            ${variants.map((item) => `<span class="product-direct-price product-card-price" data-product-id="${escapeHtmlAttribute(item.id)}"${item.id !== selectedId ? " hidden" : ""}>$${Number.isFinite(item.price) ? item.price.toLocaleString() : "0"}<small>／${escapeHtml(catalogProjection_(item).unit)}</small></span>`).join("")}
           </div>
         </div>
         ${selector}
@@ -1877,6 +1883,8 @@ function handlePublicProductImageError(image) {
 
 function renderPublicProductVariant(product, hidden, variants = [product]) {
   const cover = getPublicProductCover(variants);
+  const display=catalogProjection_(product);
+  const configured=!!(product.catalogDisplay||product.catalogGroupOptions);
   const isTwoPiece = isTwoPieceCategory(product.category);
   const categoryBadge = isTwoPiece
     ? '<span class="product-direct-badge">兩顆裝</span>'
@@ -1900,8 +1908,8 @@ function renderPublicProductVariant(product, hidden, variants = [product]) {
         </div>
         <div class="product-variant-details" aria-live="polite">
           ${categoryBadge}
-          ${product.productSeries && !getPublicPackagingLabel(product) ? `<div class="product-direct-count">${escapeHtml(product.productSeries)}</div>` : ""}
-          <div class="product-direct-count product-packaging-summary">${(product.shippingProfile === "mikan" || product.variety === "日本蜜柑") ? "" : `${escapeHtml(product.count)}裝・`}${escapeHtml(publicGroupShippingLabel(product))}</div>
+          ${!configured && product.productSeries && !getPublicPackagingLabel(product) ? `<div class="product-direct-count">${escapeHtml(product.productSeries)}</div>` : ""}
+          <div class="product-direct-count product-packaging-summary">${(configured || product.shippingProfile === "mikan" || ["日本蜜柑","火燒柑"].includes(product.variety)) ? "" : `${escapeHtml(product.count)}裝・`}${escapeHtml(publicGroupShippingLabel(product))}</div>
           ${renderPublicPackagingPhotos(variants, product.id)}
           ${stockText}
         </div>
@@ -1967,6 +1975,8 @@ function getCategoryDisplayName(category) {
 }
 
 function getProductDisplayLabel(product) {
+  const label=catalogProjection_(product).label
+  if(label)return label+'｜$'+Number(product.price).toLocaleString('zh-TW')
   const category = isTwoPieceCategory(product.category)
     ? "兩顆裝"
     : product.variety;
@@ -2099,7 +2109,7 @@ function renderSelectedProductSummary() {
               <div class="cart-line-controls" aria-label="調整 ${escapeHtmlAttribute(label)}">
                 <button type="button" data-product-id="${escapeHtmlAttribute(item.id)}" data-cart-step="-1"
                   aria-label="減少 ${escapeHtmlAttribute(label)} 一盒" onclick="changePublicCartQuantity(this, -1)">−</button>
-                <strong aria-label="目前 ${item.qty} 盒">${item.qty} 盒</strong>
+                <strong aria-label="目前 ${item.qty} ${escapeHtmlAttribute(product?catalogProjection_(product).unit:"盒")}">${item.qty} ${escapeHtml(product?catalogProjection_(product).unit:"盒")}</strong>
                 <button type="button" data-product-id="${escapeHtmlAttribute(item.id)}" data-cart-step="1"
                   aria-label="增加 ${escapeHtmlAttribute(label)} 一盒" onclick="changePublicCartQuantity(this, 1)">+</button>
                 <button type="button" data-product-id="${escapeHtmlAttribute(item.id)}" data-cart-step="0"
@@ -3338,4 +3348,37 @@ function renderHistoryList() {
     historySection.style.display =
       orderHistoryList.length >= 1 ? "block" : "none";
   }
+}
+
+// Presentation and receipt metadata never replace the on-disk inventory identity.
+function catalogProjection_(p) {
+  const citrus = p.variety === '日本蜜柑' || p.variety === '火燒柑' || p.shippingProfile === 'mikan'
+  const pear = p.variety === '牛奶梨' || p.variety === '蔗香梨' || ['pear','legacyPear'].includes(p.shippingProfile)
+  const attached = p.variety === '香茅系列' || p.shippingRule==='with_main'
+  const series = String(p.productSeries || '').trim()
+  const spec = pear ? p.category : attached ? (/300ml$/i.test(p.grade) ? '300ml' : '') : p.count
+  let style = series
+  if(citrus){
+    if(series === '五斤' && spec === '5斤') style='禮盒版'
+    if(series === 'Ｑ版五斤' && spec === '5斤' || series === 'Ｑ版') style='Q版'
+    if(style === spec) style=''
+  }
+  if(attached && series === '香茅皂12塊贈露噴霧一瓶') style='12塊贈純露噴霧一瓶'
+  if(attached && series === '單瓶' && spec==='300ml')style=''
+  const base=attached ? String(p.grade).replace(/ 300ml$/i,'') : p.variety
+  let label=citrus || attached ? [[base,spec].filter(Boolean).join(' '),style].filter(Boolean).join('｜') : ''
+  let unit=attached && ['六瓶組','香茅皂12塊贈露噴霧一瓶'].includes(series) ? '組' : attached && series==='單瓶' ? '瓶' : '盒'
+  const groupOptions=p.catalogGroupOptions
+  if(groupOptions?.fields){
+    const fields=groupOptions.fields
+    const bits=[fields.group?p.variety:'',fields.name&&!citrus&&!pear?(attached?base:p.grade):'',
+      fields.grade?p.grade:'',fields.package&&spec!=='一般禮盒'?spec:'',
+      fields.variants!=='hide'?style:'',fields.count&&pear?p.count:'']
+    label=Array.from(new Set(bits.filter(Boolean))).join('｜')||label
+    if(!attached)unit=groupOptions.unit||unit
+  }
+  const custom=p.catalogDisplay
+  const baseView={label,unit,spec,style,fruitCount:pear ? parseInt(p.count,10) : null}
+  if(custom && custom.id===p.id && custom.code===p.code)return {...baseView,label:custom.label,unit:custom.unit,spec:custom.spec}
+  return baseView
 }
