@@ -1551,7 +1551,7 @@ function renderSeasonalShippingNotice() {
     ? `<br><h3 style="background-color: var(--accent-color)">免運規則</h3>
        <p class="highlight-red">本島同地址每滿 6 盒五斤等量免運</p>
        <p>例如：五斤裝 8 盒寄到同一個本島地址，其中 6 盒免運，剩下 2 盒${rates.main[0] === 0 ? "也免運" : `加收 ${money(rates.main[0])} 運費`}。</p>
-       <p><strong>混搭也能湊免運。</strong>十斤 1 盒等同五斤 2 盒，30 斤 1 箱等同五斤 6 盒。例如五斤 2 盒加十斤 2 盒，剛好湊滿一箱，本島免運。</p>`
+       <p>三十斤裝 1 箱相當於五斤裝 6 盒，寄本島同一地址免運。</p>`
     : "<p>一般禮盒每盒為 1 個運費箱數，採半箱規則的商品每盒為 0.5 個。每滿一箱套用滿箱費率，剩餘盒數另計。</p>";
   panel.innerHTML = `<h3>${escapeHtml([...new Set(listed.map(p => p.variety))].join("、"))}運費說明</h3>
     <p>黑貓宅急便常溫配送，同一地址合併計算。</p>
@@ -1690,7 +1690,7 @@ function renderProductVarietyPanel(group) {
     isTwoPieceCategory(product.category),
   );
   const hint = group.products[0]?.shippingProfile === "mikan" || group.variety === "日本蜜柑"
-    ? "五斤、十斤及三十斤裝皆可單盒購買，免運組數依各商品標示。"
+    ? "本島同一地址每滿五斤裝 6 盒免運。"
     : hasTwoPiece
       ? "兩顆裝禮盒可跨級別搭配，合計須為 2 的倍數；運費依各商品標示的規則計算。"
     : hasLowStock
