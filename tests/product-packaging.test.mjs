@@ -104,7 +104,7 @@ test('mandarin packaging has matching photos and keeps different weights separat
   const groups=c.groupPublicProductPackaging([gift,q,large]);
   assert.deepEqual(JSON.parse(JSON.stringify(groups.map(group=>group.map(product=>product.id)))), [['g8','q5'],['g10']]);
   const html=c.renderPublicProductCard([gift,q]);
-  assert.match(html,/option value="q5">Ｑ版<\/option>/);
+  assert.match(html,/option value="q5">Q版<\/option>/);
   assert.match(html,/data-variant-id="q5"/);
   assert.match(html,/加入購物車/);
 });
