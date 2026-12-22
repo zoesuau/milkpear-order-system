@@ -109,7 +109,7 @@ const LINE_PAIRING_POLL_MAX_DURATION_MS = 10 * 60 * 1000;
 const LINE_PAIRING_POLL_REQUEST_TIMEOUT_MS = 12000;
 const LINE_PAIRING_POLL_MAX_BACKOFF_MS = 30000;
 const LOW_STOCK_DISPLAY_THRESHOLD = 50;
-const OFFSHORE_SHIPPING_KEYWORDS = ["金門", "澎湖", "連江", "馬祖", "綠島"];
+const OFFSHORE_SHIPPING_KEYWORDS = ["金門", "澎湖", "連江", "馬祖", "綠島", "蘭嶼鄉", "琉球鄉"];
 const PUBLIC_PRODUCT_CATALOG_FALLBACK = [
   {
     id: "p10A",
