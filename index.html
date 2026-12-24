@@ -19,7 +19,7 @@
     />
 
     <!-- 🎯 核心引入 2：連動你的獨立排版樣式表 -->
-    <link rel="stylesheet" href="style.css?v=20261214-product-cover" />
+    <link rel="stylesheet" href="style.css?v=pairing-consent-line-v3" />
     <script src="https://cdn.jsdelivr.net/npm/tw-city-selector/dist/tw-city-selector.min.js"></script>
   </head>
 
@@ -59,6 +59,16 @@
         <small id="lineFriendGateHint">好友確認完成後，即可繼續訂購。</small>
       </div>
     </div>
+    <dialog id="desktopPairingConsent" aria-labelledby="pairingConsentTitle">
+      <form method="dialog">
+        <h2 id="pairingConsentTitle">允許電腦查看訂單及下單？</h2>
+        <p>請確認你剛剛掃描的是自己正在操作的電腦。授權有效六小時。</p>
+        <p>若連結是別人傳來的，請按取消。</p>
+        <button value="cancel" autofocus>取消</button>
+        <button value="allow">允許這台電腦</button>
+      </form>
+    </dialog>
+    <p id="pairingDeclined" role="status" hidden>已取消配對，你可以關閉此頁。</p>
     <div class="container">
       <h1 id="publicSiteTitle">訂購系統</h1>
 
@@ -416,6 +426,6 @@
     </div>
     <script src="./customer-config.js?v=20261214-banner-startup"></script>
     <script src="./seasonal-shipping.js?v=20261211-variants"></script>
-    <script src="./app.js?v=offshore-townships-20261222"></script>
+    <script src="./app.js?v=desktop-pairing-v2"></script>
   </body>
 </html>

@@ -40,29 +40,114 @@ body.line-friend-gate-open {
   background: rgba(74, 70, 63, 0.52);
   backdrop-filter: blur(5px);
 }
+#desktopPairingConsent,
 .line-friend-gate-card {
-  width: min(100%, 420px);
-  padding: 30px 24px 24px;
-  border: 1px solid rgba(230, 225, 212, 0.9);
-  border-radius: 24px;
-  background: #fffdf8;
-  box-shadow: 0 18px 50px rgba(74, 70, 63, 0.2);
+  width: min(420px, calc(100vw - 32px));
+  height: min(312px, calc(100dvh - 32px));
+  max-width: none;
+  max-height: none;
+  overflow: auto;
+  border: 0;
+  border-radius: 22px;
+  background: #fff;
+  color: #202522;
+  box-shadow: 0 16px 64px rgb(20 39 28 / 20%);
+}
+#desktopPairingConsent {
+  margin: auto;
+  padding: 0;
+}
+#desktopPairingConsent::backdrop,
+.line-friend-gate {
+  background: rgb(29 36 32 / 48%);
+  backdrop-filter: blur(3px);
+}
+.line-friend-gate {
+  padding: 0;
+}
+#desktopPairingConsent form {
+  display: grid;
+  min-height: 100%;
+  align-content: center;
+  grid-template-columns: minmax(80px, 2fr) minmax(132px, 3fr);
+  gap: 12px;
+  padding: clamp(20px, 5vw, 32px);
+}
+#desktopPairingConsent h2,
+#desktopPairingConsent p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+#desktopPairingConsent h2 {
+  font-size: clamp(21px, 5vw, 25px);
+  line-height: 1.45;
+  letter-spacing: .015em;
+  text-wrap: balance;
+}
+#desktopPairingConsent p {
+  color: #4c524f;
+  font-size: 16px;
+  line-height: 1.65;
+}
+#desktopPairingConsent p:last-of-type {
+  margin: 2px 0 8px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff0f4;
+  color: #90616f;
+  font-size: 14px;
+}
+#desktopPairingConsent button {
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid #c4cec4;
+  border-radius: 12px;
+  background: transparent;
+  color: #343a36;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#desktopPairingConsent button[value="cancel"] {
+  border: 0;
+  outline: none;
+}
+#desktopPairingConsent button[value="cancel"]:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+#desktopPairingConsent button[value="allow"] {
+  background: #06c755;
+  border-color: #06c755;
+  color: white;
+}
+#desktopPairingConsent button[value="allow"]:focus-visible {
+  outline: 2px solid #446c55;
+  outline-offset: 3px;
+}
+
+.line-friend-gate-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  padding: clamp(20px, 5vw, 32px);
   text-align: center;
 }
 .line-friend-gate-brand {
-  color: var(--primary-color);
+  color: #14703b;
   font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: 0.14em;
 }
 .line-friend-gate-card h2 {
   margin: 8px 0 10px;
-  color: var(--text-color);
+  color: #202522;
   font-size: 1.55rem;
 }
 .line-friend-gate-card p {
   margin: 0 0 20px;
-  color: var(--text-muted);
+  color: #4c524f;
 }
 .line-add-friend-link,
 .line-friend-recheck {

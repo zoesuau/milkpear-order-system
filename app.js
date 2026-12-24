@@ -76,7 +76,7 @@ let activeOrderSubmission = null;
 let pendingLineFriendOrder = null;
 let lineFriendActionInProgress = false;
 let lineLiffInitialized = false;
-let linePairingToken = "";
+let desktopPairingToken = "";
 let linePairingPollTimer = null;
 let linePairingPollStartedAt = 0;
 let linePairingPollInFlight = false;
@@ -790,12 +790,12 @@ async function createDesktopLinePairing() {
   if (status) status.textContent = "正在建立安全的 LINE 綁定碼…";
 
   const payload = await postLinePairingAction("createLinePairing");
-  linePairingToken = String(payload.pairingToken || "").trim();
-  if (!linePairingToken) throw new Error("LINE_PAIRING_TOKEN_MISSING");
+  desktopPairingToken = String(payload.desktopToken || "").trim();
+  if (!desktopPairingToken || !payload.mobileCode) throw new Error("LINE_PAIRING_TOKEN_MISSING");
   linePairingPollStartedAt = Date.now();
   linePairingPollFailureCount = 0;
 
-  const pairingUrl = `${LINE_LIFF_URL}?pair=${encodeURIComponent(linePairingToken)}`;
+  const pairingUrl = `${LINE_LIFF_URL}?pair=${encodeURIComponent(payload.mobileCode)}`;
   const mobileLink = document.getElementById("linePairingMobileLink");
   if (mobileLink) mobileLink.href = pairingUrl;
   if (qrRoot) {
@@ -818,7 +818,7 @@ async function createDesktopLinePairing() {
 function stopLinePairingPoll(message = "", clearToken = false) {
   if (linePairingPollTimer) window.clearTimeout(linePairingPollTimer);
   linePairingPollTimer = null;
-  if (clearToken) linePairingToken = "";
+  if (clearToken) desktopPairingToken = "";
   if (message) {
     const status = document.getElementById("linePairingStatus");
     if (status) status.textContent = message;
@@ -835,7 +835,7 @@ function hasLinePairingPollExpired() {
 function scheduleLinePairingPoll(delayMs = LINE_PAIRING_POLL_INTERVAL_MS) {
   if (linePairingPollTimer) window.clearTimeout(linePairingPollTimer);
   linePairingPollTimer = null;
-  if (!linePairingToken || lineFriendshipState === "friend") return;
+  if (!desktopPairingToken || lineFriendshipState === "friend") return;
   if (hasLinePairingPollExpired()) {
     stopLinePairingPoll(
       "LINE 綁定等待已暫停，請重新整理頁面後產生新的 QR Code。",
@@ -851,7 +851,7 @@ function scheduleLinePairingPoll(delayMs = LINE_PAIRING_POLL_INTERVAL_MS) {
 }
 
 async function pollLinePairingStatus() {
-  if (!linePairingToken || linePairingPollInFlight) return;
+  if (!desktopPairingToken || linePairingPollInFlight) return;
   if (hasLinePairingPollExpired()) {
     stopLinePairingPoll(
       "LINE 綁定等待已暫停，請重新整理頁面後產生新的 QR Code。",
@@ -869,12 +869,10 @@ async function pollLinePairingStatus() {
     controller?.abort();
   }, LINE_PAIRING_POLL_REQUEST_TIMEOUT_MS);
   try {
-    const requestUrl = new URL(GAS_ORDERS_API_URL);
-    requestUrl.searchParams.set("action", "readLinePairingStatus");
-    requestUrl.searchParams.set("pairingToken", linePairingToken);
-    requestUrl.searchParams.set("t", String(Date.now()));
-    addGasGetTraceContext(requestUrl, "customer_desktop_line_pairing_poll");
-    const response = await fetch(requestUrl.toString(), {
+    const response = await fetch(GAS_ORDERS_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({action: "readLinePairingStatus", desktopToken: desktopPairingToken}),
       cache: "no-store",
       signal: controller?.signal,
     });
@@ -910,7 +908,7 @@ async function pollLinePairingStatus() {
   } finally {
     window.clearTimeout(timeoutTimer);
     linePairingPollInFlight = false;
-    if (shouldContinuePolling && linePairingToken) {
+    if (shouldContinuePolling && desktopPairingToken) {
       const backoffMs = Math.min(
         LINE_PAIRING_POLL_MAX_BACKOFF_MS,
         LINE_PAIRING_POLL_INTERVAL_MS *
@@ -927,7 +925,7 @@ document.addEventListener("visibilitychange", () => {
     linePairingPollTimer = null;
     return;
   }
-  if (linePairingToken && lineFriendshipState === "pairing") {
+  if (desktopPairingToken && lineFriendshipState === "pairing") {
     scheduleLinePairingPoll(0);
   }
 });
@@ -935,10 +933,22 @@ document.addEventListener("visibilitychange", () => {
 async function completeLinePairingFromPhone(pairingToken) {
   if (linePairingCompletionPromise) return linePairingCompletionPromise;
   linePairingCompletionPromise = (async () => {
+    const consent = document.getElementById("desktopPairingConsent");
+    consent.returnValue = "cancel";
+    const decision = new Promise(resolve => {
+      consent.addEventListener("close", () => resolve(consent.returnValue), {once: true});
+    });
+    consent.showModal();
+    if (await decision !== "allow") {
+      hideLineFriendGate();
+      document.getElementById("pairingDeclined").hidden = false;
+      return false;
+    }
     const idToken = liff.getIDToken?.() || "";
     const accessToken = liff.getAccessToken?.() || "";
     const payload = await postLinePairingAction("completeLinePairing", {
-      pairingToken,
+      mobileCode: pairingToken,
+      approved: true,
       idToken,
       accessToken,
     });
@@ -1024,7 +1034,7 @@ async function initializeLineExperience() {
     showLineFriendGate(
       lineFriendshipState === "error"
         ? "目前無法確認官方 LINE 好友狀態，請稍後按「重新確認好友狀態」。"
-        : "只要在這一頁加入官方 LINE，就能立即完成電腦綁定，不會跳到官方帳號首頁。",
+        : "請先確認好友狀態，接著由你決定是否授權電腦。",
       { allowRecheck: lineFriendshipState === "error" },
     );
   }
@@ -1163,12 +1173,12 @@ async function loadMyOrders(options = {}) {
   list.innerHTML = "";
 
   try {
-    if (!linePairingToken) {
+    if (!desktopPairingToken) {
       await initializeLineIdentity();
       if (lineLoginRedirectInProgress) return;
     }
     const tokens = getLineAuthTokens();
-    if (!linePairingToken && !tokens.idToken && !tokens.accessToken) {
+    if (!desktopPairingToken && !tokens.idToken && !tokens.accessToken) {
       throw new Error("LINE_AUTH_REQUIRED");
     }
 
@@ -1177,7 +1187,7 @@ async function loadMyOrders(options = {}) {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
         action: "readMyOrders",
-        linePairingToken,
+        linePairingToken: desktopPairingToken,
         idToken: tokens.idToken,
         accessToken: tokens.accessToken,
       }),
@@ -2762,7 +2772,7 @@ async function performOrderSubmission(attempt) {
   recordOrderFunnelEvent("submit_clicked");
 
   const isDesktopPairing =
-    Boolean(linePairingToken) || lineFriendshipState === "pairing";
+    Boolean(desktopPairingToken) || lineFriendshipState === "pairing";
   if (isDesktopPairing) {
     if (lineFriendshipState !== "friend") {
       recordOrderFunnelEvent("validation_blocked", {
@@ -2945,7 +2955,7 @@ async function performOrderSubmission(attempt) {
   // 封裝要傳給 GAS 的完美 JSON 結構
   const data = {
     lineUserId: lineUserId,
-    linePairingToken: isDesktopPairing ? linePairingToken : "",
+    linePairingToken: isDesktopPairing ? desktopPairingToken : "",
     idToken: lineIdToken,
     accessToken: lineAccessToken,
     lineDisplayName: currentUserDisplayName,
