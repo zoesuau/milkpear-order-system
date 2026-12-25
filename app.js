@@ -1560,8 +1560,7 @@ function renderSeasonalShippingNotice() {
   const freeShippingDetails = isMikan
     ? `<br><h3 style="background-color: var(--accent-color)">免運規則</h3>
        <p class="highlight-red">本島同地址每滿 6 盒五斤等量免運</p>
-       <p>例如：五斤裝 8 盒寄到同一個本島地址，其中 6 盒免運，剩下 2 盒${rates.main[0] === 0 ? "也免運" : `加收 ${money(rates.main[0])} 運費`}。</p>
-       <p>三十斤裝 1 箱相當於五斤裝 6 盒，寄本島同一地址免運。</p>`
+       <p>例如：五斤裝 8 盒寄到同一個本島地址，其中 6 盒免運，剩下 2 盒${rates.main[0] === 0 ? "也免運" : `加收 ${money(rates.main[0])} 運費`}。</p>`
     : "<p>一般禮盒每盒為 1 個運費箱數，採半箱規則的商品每盒為 0.5 個。每滿一箱套用滿箱費率，剩餘盒數另計。</p>";
   panel.innerHTML = `<h3>${escapeHtml([...new Set(listed.map(p => p.variety))].join("、"))}運費說明</h3>
     <p>黑貓宅急便常溫配送，同一地址合併計算。</p>
