@@ -300,7 +300,13 @@ test('phone pairing completes only the computer link, never creates an order', a
   const f = await fixture(t, { pairing: true });
   await f.page.locator('#lineFriendGate').waitFor({ state: 'visible' });
   assert.equal(await f.page.locator('#lineFriendRecheck').isVisible(), false);
-  await f.invite(); await f.complete(true);
+  await f.invite();
+  await f.page.evaluate(() => window.fixture.completeInvitation(true));
+  await f.page.locator('#desktopPairingConsent[open]').waitFor();
+  assert.equal(f.calls.includes('completeLinePairing'), false);
+  assert.equal(f.orders.length, 0);
+  await f.page.locator('#desktopPairingConsent button[value="allow"]').click();
+  await f.settle();
   assert.equal(f.orders.length, 0);
   assert.equal(f.calls.filter(call => call === 'completeLinePairing').length, 1);
   assert.equal(await f.page.locator('#lineFriendCancel').isVisible(), false);

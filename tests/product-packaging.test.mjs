@@ -126,3 +126,42 @@ test('saved family cover reaches the card independently of each packaging photo'
   assert.doesNotMatch(legacy,/data-photo-kind="cover"/);
   assert.doesNotMatch(legacy,/data-photo-kind="variant" hidden/);
 });
+
+test('mikan mixing instructions follow sellable weights on refresh and fallback', () => {
+  const {c,nodes}=runtime();
+  const notice={}, legacy={}, note={};
+  nodes.set('seasonal-shipping-notice',notice);
+  nodes.set('legacy-shipping-notice',legacy);
+  nodes.set('legacy-mikan-shipping-note',note);
+  const five={...base,variety:'日本蜜柑',count:'5斤',grade:'5斤',shippingRule:'half_6'};
+  const ten={...five,id:'ten',count:'10斤',grade:'10斤',shippingRule:'standard_3'};
+  const rates={mikan:{main:[150,250,350,0],island:[300,350,350,400]}};
+  function render(products, seasonalShippingRates=rates) {
+    c.products=products;
+    vm.runInContext('PUBLIC_PRODUCT_CATALOG=products.map(normalizePublicCatalogProduct)',c);
+    c.applyPublicSiteSettings({seasonalShippingRates});
+    return c.groupProductsByVariety(c.getActivePublicProducts()).map(c.renderProductVarietyPanel).join('');
+  }
+  assert.match(render([five,ten]),/五斤裝和十斤裝可混搭/);
+  assert.match(notice.innerHTML,/十斤裝 1 盒相當於五斤裝 2 盒/);
+  assert.match(notice.innerHTML,/五斤裝 2 盒加十斤裝 2 盒/);
+  for(const other of [[],[{...ten,active:false}],[{...ten,stock:0}],
+    [{...ten,count:'30斤',grade:'30斤',shippingRule:'full_1'}]]) {
+    assert.doesNotMatch(render([five,...other]),/混搭|十斤/);
+    assert.doesNotMatch(notice.innerHTML,/混搭|十斤|30 斤/);
+    assert.match(notice.innerHTML,/剩下 2 盒加收 \$150/);
+  }
+  assert.match(render([ten]),/十斤裝每滿 3 盒免運/);
+  assert.doesNotMatch(notice.innerHTML,/混搭|五斤裝 8 盒/);
+  render([five,{...ten,stock:0,parentId:'large'},{...ten,id:'q',parentId:'large',stock:null}]);
+  assert.match(notice.innerHTML,/混搭/);
+  render([five,{...ten,shippingRule:'half_6'}]);
+  assert.doesNotMatch(notice.innerHTML,/混搭/);
+  render([five,ten],null);
+  assert.equal(legacy.hidden,false);
+  assert.match(note.textContent,/混搭/);
+  render([five],null);
+  assert.doesNotMatch(note.textContent,/混搭|十斤/);
+  render([],null);
+  assert.equal(note.hidden,true);
+});

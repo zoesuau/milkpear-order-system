@@ -1533,6 +1533,26 @@ async function retryPublicProductCatalog() {
 
 let activeSeasonalShippingRates = null;
 
+function getMikanShippingCopy(products) {
+  // A sold-out variant can still be visible beside another available variant.
+  const available = products.filter(p => p.active && p.stock !== 0 &&
+    (p.shippingProfile || getSeasonalShippingProfile(p.variety)) === "mikan");
+  const hasPack = (weight, rule) => available.some(p =>
+    (p.count || p.grade || "").replace(/\s/g, "") === weight && p.shippingRule === rule);
+  const five = hasPack("5斤", "half_6");
+  const ten = hasPack("10斤", "standard_3");
+  if (five && ten) return {
+    hint: "五斤裝和十斤裝可混搭，寄本島同一地址每滿 30 斤免運。",
+    example: "十斤裝 1 盒相當於五斤裝 2 盒。例如五斤裝 2 盒加十斤裝 2 盒，剛好 30 斤。剩餘重量另計運費。",
+  };
+  if (ten) return {
+    hint: "寄本島同一地址，十斤裝每滿 3 盒免運。",
+    example: "十斤裝 1 盒按五斤等量 2 盒計算運費。",
+  };
+  if (five) return { hint: "本島同一地址每滿五斤裝 6 盒免運。", fiveOnly: true };
+  return { hint: "運費依各商品標示的規則計算。", unavailable: !available.length };
+}
+
 function renderSeasonalShippingNotice() {
   const panel = document.getElementById("seasonal-shipping-notice");
   const legacy = document.getElementById("legacy-shipping-notice");
@@ -1546,10 +1566,15 @@ function renderSeasonalShippingNotice() {
   panel.hidden = !show;
   legacy.hidden = show;
   const legacyMikan = document.getElementById("legacy-mikan-shipping-note");
-  if (legacyMikan && activeSeasonalShippingRates) {
-    legacyMikan.hidden = !listed.some(product => (product.shippingProfile || getSeasonalShippingProfile(product.variety)) === "mikan");
+  const mikan = getMikanShippingCopy(listed);
+  if (legacyMikan) {
+    legacyMikan.hidden = !!mikan.unavailable;
+    legacyMikan.textContent = "柑橘類：" + mikan.hint + (mikan.example || "剩餘盒數另計運費。") + "離島依離島費率計算。";
   }
-  if (!show) return;
+  if (!show) {
+    panel.innerHTML = "";
+    return;
+  }
 
   const isMikan = profile === "mikan";
   const names = isMikan ? ["五斤等量 1～2 盒", "五斤等量 3～4 盒", "五斤等量 5 盒", "滿一箱（五斤等量 6 盒）"]
@@ -1557,10 +1582,13 @@ function renderSeasonalShippingNotice() {
   const money = amount => amount === 0 ? "免運" : `$${amount.toLocaleString("zh-TW")}`;
   const priceLines = rates.main.map((fee, index) =>
     `<li>${names[index]}：本島 ${money(fee)}，離島 ${money(rates.island[index])}</li>`).join("");
+  const example = mikan.fiveOnly
+    ? `例如：五斤裝 8 盒寄到同一個本島地址，其中 6 盒免運，剩下 2 盒${rates.main[0] === 0 ? "也免運" : `加收 ${money(rates.main[0])} 運費`}。`
+    : mikan.example;
   const freeShippingDetails = isMikan
     ? `<br><h3 style="background-color: var(--accent-color)">免運規則</h3>
-       <p class="highlight-red">本島同地址每滿 6 盒五斤等量免運</p>
-       <p>例如：五斤裝 8 盒寄到同一個本島地址，其中 6 盒免運，剩下 2 盒${rates.main[0] === 0 ? "也免運" : `加收 ${money(rates.main[0])} 運費`}。</p>`
+       <p class="highlight-red">${mikan.fiveOnly ? "本島同地址每滿 6 盒五斤等量免運" : mikan.hint}</p>
+       ${example ? `<p>${example}</p>` : ""}`
     : "<p>一般禮盒每盒為 1 個運費箱數，採半箱規則的商品每盒為 0.5 個。每滿一箱套用滿箱費率，剩餘盒數另計。</p>";
   panel.innerHTML = `<h3>${escapeHtml([...new Set(listed.map(p => p.variety))].join("、"))}運費說明</h3>
     <p>黑貓宅急便常溫配送，同一地址合併計算。</p>
@@ -1698,8 +1726,8 @@ function renderProductVarietyPanel(group) {
   const hasTwoPiece = group.products.some((product) =>
     isTwoPieceCategory(product.category),
   );
-  const hint = group.products[0]?.shippingProfile === "mikan" || group.variety === "日本蜜柑"
-    ? "本島同一地址每滿五斤裝 6 盒免運。"
+  const hint = (group.products[0]?.shippingProfile || getSeasonalShippingProfile(group.variety)) === "mikan"
+    ? getMikanShippingCopy(group.products).hint
     : hasTwoPiece
       ? "兩顆裝禮盒可跨級別搭配，合計須為 2 的倍數；運費依各商品標示的規則計算。"
     : hasLowStock
